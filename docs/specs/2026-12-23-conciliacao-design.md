@@ -26,9 +26,9 @@ Fora desta versão: login, envio de arquivo pelo visitante (evita dados bancári
 
 ## O exemplo
 
-Uma loja fictícia, com vendas de novembro de 2026 por Pix, boleto e cartão. O servidor gera tudo a partir de uma semente sorteada para cada visitante:
+Uma loja fictícia, com um extrato de novembro de 2026 e as vendas por Pix, boleto e cartão que ele deveria pagar. O servidor gera tudo a partir de uma semente sorteada para cada visitante:
 
-- **As vendas** (cerca de 7.000): número, data, cliente, valor, meio de pagamento e referência. As de boleto têm vencimento. As de cartão têm operadora, dia do depósito e taxa, como nos relatórios das operadoras.
+- **As vendas** (cerca de 7.000): número, data, cliente, valor e meio de pagamento. As de boleto têm vencimento. As de cartão têm operadora, dia do depósito e taxa, como nos relatórios das operadoras.
 - **O extrato**, em OFX, o formato que os bancos brasileiros exportam, com exatamente 5.000 lançamentos. Banco e conta são números obviamente falsos.
 - **O gabarito**, que diz a que venda cada lançamento pertence. O motor nunca o recebe; ele só serve para medir o acerto.
 
@@ -57,9 +57,9 @@ As regras rodam nesta ordem. Cada lançamento paga uma venda ou um grupo de vend
 
 1. **Não é venda.** Tarifa do banco, reconhecida pela descrição e pelo valor negativo, e transferência entre contas próprias.
 2. **Referência.** O número do pedido ou do título está na descrição, e o valor é igual.
-3. **Atraso.** Boleto com referência, e a diferença é a multa de 2% mais juros de 1% ao mês, proporcionais aos dias. Multa e juros são arredondados separadamente. O dia do pagamento pode ser até 3 dias antes do lançamento, porque o banco credita no dia útil seguinte.
+3. **Atraso.** Boleto com referência, e a diferença é a multa de 2% mais juros de 1% ao mês, proporcionais aos dias. Multa e juros são arredondados separadamente. O dia do pagamento pode ser até 4 dias antes do lançamento, porque o banco credita no dia útil seguinte e novembro tem feriados ao lado do fim de semana.
 4. **Depósito de cartão.** A soma das vendas daquela operadora com depósito naquele dia, menos as taxas, é igual ao lançamento.
-5. **Pagador.** Só para Pix sem referência: valor igual, até 3 dias depois da venda e nome compatível. Só vale se nenhum outro cliente servir para o lançamento e nenhum outro pagador servir para a venda.
+5. **Pagador.** Só para Pix sem referência e vendas por Pix: valor igual, até 3 dias depois da venda e nome compatível. Só vale se nenhum outro cliente servir para o lançamento e nenhum outro pagador servir para a venda.
 6. **Soma do pagador.** Só para o que a regra 5 não encontrou: duas ou três vendas em aberto do mesmo cliente somam exatamente o valor, e só há uma combinação possível.
 
 Um lançamento que cita uma referência e não passa nas regras 2 e 3 vai direto para a fila. Ele nunca é usado para pagar outra venda.
@@ -221,7 +221,7 @@ Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por núme
 | `events` | histórico |
 
 - A área pertence a quem tem o endereço dela, que é sorteado e não pode ser adivinhado. Um cookie lembra o visitante da sua área.
-- A área vence em 24 horas. Uma área conciliada ocupa de 3 a 4 MB, então há um limite de 60 abertas. Acima dele, a que está parada há mais tempo é apagada, desde que esteja sem uso há pelo menos 1 hora. Se não houver nenhuma assim, a tela pede para tentar mais tarde.
+- A área vence em 24 horas. Uma área conciliada ocupa cerca de 2 MB, e há um limite de 60 abertas. Acima dele, a que está parada há mais tempo é apagada, desde que esteja sem uso há pelo menos 1 hora. Se não houver nenhuma assim, a tela pede para tentar mais tarde.
 - Não há tarefa agendada: criar uma área apaga até 3 vencidas, depois de responder ao visitante, e em seguida devolve o espaço com `vacuum`.
 
 ## Limites e proteção
