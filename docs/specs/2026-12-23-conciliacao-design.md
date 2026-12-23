@@ -1,7 +1,7 @@
 # Confere: conciliação de pagamentos
 
 Data: 2026-12-23
-Estado: desenho, antes da construção
+Estado: desenho, já com as correções de uma revisão independente que simulou as regras em 30 extratos
 
 ## Objetivo
 
@@ -22,14 +22,14 @@ Metas:
 
 Seria um fracasso se uma venda fosse dada como paga duas vezes, se um centavo sumisse entre o extrato e o resultado, se o sistema escondesse os próprios erros ou se alguém alterasse o histórico.
 
-Fora desta versão: login, envio de arquivo pelo visitante (evita dados bancários reais em uma demo pública), mais de um extrato por área, regras editáveis, fechamento contábil do mês, integração com bancos e tela de vendas em aberto (elas aparecem no resumo e no CSV).
+Fora desta versão: login, envio de arquivo pelo visitante (evita dados bancários reais em uma demo pública), mais de um extrato por área, regras editáveis, venda paga em mais de um lançamento, fechamento contábil do mês e integração com bancos.
 
 ## O exemplo
 
-Uma loja fictícia, com vendas de novembro de 2026 por Pix, boleto e cartão. O servidor gera, a partir de uma semente sorteada para cada visitante:
+Uma loja fictícia, com vendas de novembro de 2026 por Pix, boleto e cartão. O servidor gera tudo a partir de uma semente sorteada para cada visitante:
 
-- **As vendas** (cerca de 7.000), com número, data, cliente, valor, meio de pagamento e referência.
-- **O extrato**, em OFX, o formato que os bancos brasileiros exportam, com exatamente 5.000 lançamentos.
+- **As vendas** (cerca de 7.000): número, data, cliente, valor, meio de pagamento e referência. As de boleto têm vencimento. As de cartão têm operadora, dia do depósito e taxa, como nos relatórios das operadoras.
+- **O extrato**, em OFX, o formato que os bancos brasileiros exportam, com exatamente 5.000 lançamentos. Banco e conta são números obviamente falsos.
 - **O gabarito**, que diz a que venda cada lançamento pertence. O motor nunca o recebe; ele só serve para medir o acerto.
 
 O extrato reproduz os problemas de um extrato real:
@@ -45,32 +45,36 @@ O extrato reproduz os problemas de um extrato real:
 | Tarifas do banco e transferências entre contas próprias | cerca de 1% |
 | Pago por outra pessoa, valor digitado errado, pago duas vezes, depósito sem venda, depósito de cartão com desconto inesperado | cerca de 1,5% |
 
-Cerca de 1,5% das vendas não são pagas. Os preços saem de um catálogo pequeno, então muitos valores se repetem, como em uma loja de verdade. Também há clientes com o mesmo nome.
+Cerca de 1,5% das vendas por Pix e boleto não são pagas. Os preços saem de um catálogo pequeno, então muitos valores se repetem, como em uma loja de verdade. Também há clientes diferentes com o mesmo nome.
 
-Nomes de clientes são combinações sorteadas de nomes comuns. Não há CPF, conta nem outro documento.
+Nomes de clientes são combinações sorteadas de nomes comuns. Não há CPF nem outro documento.
 
 ## O motor
 
 Uma função pura: recebe lançamentos, vendas e regras, e devolve o que resolveu, por qual regra, e o que ficou em dúvida, por qual motivo. Sem banco, sem relógio e sem sorteio, o mesmo extrato dá sempre o mesmo resultado.
 
-As regras rodam nesta ordem, e cada venda só pode ser usada uma vez:
+As regras rodam nesta ordem. Cada lançamento paga uma venda ou um grupo de vendas, e cada venda só pode ser usada uma vez.
 
-1. **Referência.** O número do pedido ou do título está na descrição, e o valor é igual.
-2. **Atraso.** Boleto com referência, e a diferença é exatamente a multa de 2% mais juros de 1% ao mês, contados por dia.
-3. **Depósito de cartão.** A soma das vendas daquela operadora com liquidação naquele dia, menos as taxas, é igual ao depósito.
-4. **Pagador.** Valor igual, até 3 dias depois da venda e nome parecido o bastante. Só vale se for a melhor opção dos dois lados, com folga sobre a segunda.
-5. **Soma do pagador.** Duas ou três vendas em aberto do mesmo cliente somam exatamente o valor, e só há uma combinação possível.
-6. **Não é venda.** Tarifa do banco, reconhecida pela descrição e pelo valor negativo, e transferência entre contas próprias.
+1. **Não é venda.** Tarifa do banco, reconhecida pela descrição e pelo valor negativo, e transferência entre contas próprias.
+2. **Referência.** O número do pedido ou do título está na descrição, e o valor é igual.
+3. **Atraso.** Boleto com referência, e a diferença é a multa de 2% mais juros de 1% ao mês, proporcionais aos dias. Multa e juros são arredondados separadamente. O dia do pagamento pode ser até 3 dias antes do lançamento, porque o banco credita no dia útil seguinte.
+4. **Depósito de cartão.** A soma das vendas daquela operadora com depósito naquele dia, menos as taxas, é igual ao lançamento.
+5. **Pagador.** Só para Pix sem referência: valor igual, até 3 dias depois da venda e nome compatível. Só vale se nenhum outro cliente servir para o lançamento e nenhum outro pagador servir para a venda.
+6. **Soma do pagador.** Só para o que a regra 5 não encontrou: duas ou três vendas em aberto do mesmo cliente somam exatamente o valor, e só há uma combinação possível.
 
-O que sobra vai para a fila, com um motivo e até 5 vendas candidatas:
+Um lançamento que cita uma referência e não passa nas regras 2 e 3 vai direto para a fila. Ele nunca é usado para pagar outra venda.
+
+Os nomes são comparados palavra por palavra, sem nota nem porcentagem. O nome do extrato é compatível quando o primeiro nome é o mesmo e cada palavra seguinte aparece no nome do cliente, na mesma ordem: inteira, abreviada, cortada ou com uma letra de diferença. Só um primeiro nome com iniciais não basta.
+
+O que sobra vai para a fila, com o primeiro motivo que se aplicar:
 
 | Motivo | Quando |
 |---|---|
+| Pago duas vezes | a venda já foi paga por outro lançamento igual |
 | Valor diferente | a referência ou o nome batem, mas o valor não |
-| Outro pagador | o valor bate, mas o nome não |
-| Mais de uma opção | duas ou mais vendas servem igualmente |
-| Pago duas vezes | a venda já foi paga por outro lançamento |
 | Depósito de cartão não fecha | a soma das vendas difere do depósito |
+| Mais de uma opção | vendas de clientes diferentes servem igualmente, ou dois pagadores disputam a mesma venda |
+| Nome não garante | o valor bate, mas o nome é de outra pessoa ou curto demais |
 | Sem venda | nada parecido foi encontrado |
 
 ### Três ajustes
@@ -79,11 +83,15 @@ O mesmo extrato roda com três ajustes, e uma tabela compara os resultados:
 
 | Ajuste | Regras |
 |---|---|
-| Rígido | só referência, atraso, cartão e tarifas |
+| Rígido | 1 a 4: só o que tem referência |
 | Equilibrado (o que esta demo usa) | todas |
 | Solto | todas, e o valor igual em até 7 dias basta, sem olhar o nome |
 
 A tabela mostra, para cada um: resolvidos sozinhos, errados, valor em lugar errado e quantos sobram para uma pessoa. A lição é que um erro silencioso custa mais do que uma pergunta.
+
+### Como o acerto é medido
+
+O gabarito aceita trocas que não mudam nada: duas vendas iguais do mesmo cliente podem trocar de pagamento entre si. O resto é erro. O número aparece como foi medido, mesmo quando não é zero, e leva à lista dos lançamentos errados.
 
 ## Telas
 
@@ -95,7 +103,7 @@ Página estática. Título: "Caíram 5.000 pagamentos. De qual venda é cada um?
 
 ### 2. Resumo
 
-Antes de processar: os dois arquivos (extrato e vendas, com tamanho e quantidade) e o botão "Conciliar 5.000 lançamentos". Dá para abrir o OFX gerado.
+Antes de processar: os dois arquivos, com tamanho e quantidade, e o botão "Conciliar 5.000 lançamentos". Dá para abrir o OFX gerado.
 
 Depois de processar:
 
@@ -106,9 +114,16 @@ Esperando aprovação       0
 
 Tempo: 1,9 s   (ler 0,1 · conciliar 0,1 · gravar 1,7)
 
-Prova: R$ 1.234.567,89 no extrato = resolvido + não é venda + esperando   confere
+A prova
+  Vendas pagas              1.210.000,00
+  Taxas de cartão              -9.100,00
+  Multas e juros                 +812,40
+  Diferenças aceitas                0,00
+  O que não é venda            -1.230,00
+  Esperando uma pessoa         24.000,00
+  Total                     1.224.482,40   = extrato   CONFERE
 
-Vendas sem pagamento: 103 · R$ 21.480,10
+Vendas sem pagamento encontrado: 412 · R$ 41.480,10
 
                       Rígido   Equilibrado   Solto
 Resolvidos sozinhos     ...        ...        ...
@@ -117,16 +132,19 @@ Valor em lugar errado   ...        ...        ...
 Para uma pessoa         ...        ...        ...
 ```
 
+A prova pode falhar: o lado de cima vem das vendas e das decisões, e o total é comparado com a soma do extrato.
+
 ### 3. Revisão
 
-A fila à esquerda, com filtro por motivo, e o caso aberto à direita: o lançamento, o motivo da dúvida e as vendas candidatas, cada uma com o que bate e o que não bate ("mesmo valor", "2 dias depois", "nome parecido", "faltam R$ 0,90").
+A fila à esquerda, com filtro por motivo, e o caso aberto à direita: o lançamento, o motivo da dúvida e até 5 candidatas, calculadas na hora com as vendas ainda em aberto. Cada candidata é uma venda ou um grupo de vendas e mostra o que bate e o que não bate ("mesmo valor", "2 dias depois", "nome compatível", "faltam R$ 0,90"). Uma busca encontra qualquer outra venda em aberto por número, cliente ou valor.
 
 Decisões possíveis:
 
-- **É esta venda** (ou este grupo de vendas).
+- **É esta venda** (ou este grupo).
 - **Não é venda**, com o tipo: tarifa do banco, transferência entre contas próprias, pago duas vezes ou outro.
+- **Deixar anotado**, para quando nada na tela resolve e é preciso perguntar ao cliente. O caso vai para o fim da fila com a anotação.
 
-Depois de decidir, o próximo caso abre sozinho. Tudo funciona pelo teclado, com elementos nativos de formulário.
+Depois de decidir, a tela diz se o gabarito concorda, e o próximo caso abre sozinho. Tudo funciona pelo teclado, com elementos nativos de formulário.
 
 ### 4. Aprovação
 
@@ -134,13 +152,13 @@ As decisões que esperam uma segunda pessoa, com "Aprovar" e "Devolver", que ped
 
 ### 5. Lançamentos
 
-A lista completa, com busca por descrição ou valor, filtro por situação e regra, e páginas de 50. Cada lançamento abre a explicação e o próprio histórico. O gerente pode reabrir uma decisão, com motivo.
+A lista completa, com busca por descrição ou valor, filtro por situação e regra, e páginas de 50. Cada lançamento abre a explicação e o próprio histórico. A gerente pode reabrir uma decisão, com motivo.
 
 ### 6. Histórico
 
-Tudo o que aconteceu, do mais novo ao mais antigo: quem, quando, o quê e por quê.
+Tudo o que aconteceu, do mais novo ao mais antigo: quem, quando, o quê e por quê. A conciliação automática é um único registro.
 
-O resultado completo pode ser baixado em CSV por qualquer papel.
+O resultado completo pode ser baixado em CSV por qualquer papel, inclusive as vendas em aberto.
 
 ## Papéis
 
@@ -153,9 +171,13 @@ No topo, o visitante escolhe quem é. O papel faz parte do endereço, então dua
 | Aprovar ou devolver | não | sim | não |
 | Reabrir uma decisão de pessoa ou do sistema | não | sim | não |
 
-- Uma decisão precisa de aprovação quando o lançamento passa de R$ 1.000,00 ou quando os valores não são iguais.
-- Enquanto espera aprovação, a venda já fica presa à decisão e não aparece como candidata em outro caso.
-- Devolver ou reabrir solta as vendas e coloca o lançamento de volta na fila.
+Uma decisão da analista precisa de aprovação quando:
+
+- os valores não são iguais;
+- o lançamento passa de R$ 1.000,00;
+- dinheiro que entrou é marcado como "não é venda", em qualquer valor.
+
+Enquanto espera aprovação, as vendas já ficam presas à decisão. Devolver ou reabrir solta as vendas e coloca o lançamento de volta na fila, com o motivo à vista.
 
 ## Como funciona por dentro
 
@@ -165,11 +187,14 @@ As páginas são componentes de servidor que leem o banco, com filtros no endere
 
 ### O banco garante
 
-- **Uma venda, um pagamento.** Lançamento e venda guardam, cada um, a única conciliação a que pertencem. Não há como ligar uma venda a duas.
+- **Uma venda, um pagamento.** Cada venda guarda o único lançamento que a pagou, e cada lançamento tem uma única situação. Não há como ligar uma venda a dois pagamentos.
+- **O extrato não muda.** O papel do aplicativo pode ler e carregar lançamentos, mas não alterar nem apagar. Nas vendas, só a coluna "paga por" pode mudar.
 - **Isolamento.** Row-Level Security em todas as tabelas: cada transação informa a área e o papel, e só enxerga aquela área.
-- **Permissões.** As mesmas políticas dizem que papel pode inserir ou alterar o quê. A tela esconde o que não pode, o serviço responde com uma mensagem clara, e o banco recusa se os dois falharem.
-- **Quatro olhos.** Quem decidiu não pode ser quem aprovou.
-- **Histórico só cresce.** O papel usado pelo aplicativo não tem permissão de alterar nem de apagar eventos.
+- **Permissões.** As mesmas políticas dizem que papel pode mudar o quê. A tela esconde o que não pode, o serviço responde com uma mensagem clara, e o banco recusa se os dois falharem.
+- **Quatro olhos.** Uma restrição na tabela recusa uma decisão da analista que precise de aprovação e não tenha, e também quem aprova a própria decisão.
+- **Histórico só cresce.** O papel do aplicativo não tem permissão de alterar nem de apagar eventos.
+
+Cada transação troca para o papel `confere_app` com `set_config('role', …, true)`, que vale só até o fim dela. Por isso funciona com o pool do Neon, e as políticas valem mesmo que o usuário da conexão possa ignorá-las. Só a limpeza das áreas vencidas roda como dona das tabelas. (Comprovado em 2026-12-23 no PostgreSQL 18.)
 
 ### Importação
 
@@ -180,26 +205,25 @@ As páginas são componentes de servidor que leem o banco, com filtros no endere
 
 ### Decisões ao mesmo tempo
 
-A decisão trava o lançamento e depois as vendas, em ordem. Se o lançamento já não está na fila, ou se uma venda acabou de ser usada, nada é gravado, e a tela explica e mostra o estado atual.
+A decisão trava o lançamento e depois as vendas, em ordem de número. Se o lançamento já não está na fila, ou se uma venda acabou de ser usada, nada é gravado, e a tela explica e mostra o estado atual.
 
 ### Dinheiro
 
-Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por número com vírgula. A prova do resumo é uma soma feita no banco: extrato = resolvido + não é venda + esperando.
+Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por número com vírgula. Percentuais são arredondados para o centavo mais próximo.
 
 ## Dados
 
 | Tabela | Guarda |
 |---|---|
 | `workspaces` | área, semente, último uso, vencimento, resultado e tempos da importação |
-| `entries` | lançamentos do extrato, com situação e conciliação |
-| `sales` | vendas, com a conciliação que as pagou |
-| `matches` | conciliações: regra ou decisão, diferença explicada, quem decidiu, quem aprovou |
-| `reviews` | motivo e candidatas de cada caso da fila |
+| `entries` | lançamentos do extrato, que nunca mudam |
+| `outcomes` | a situação de cada lançamento: em dúvida, esperando aprovação ou resolvido, com regra ou motivo, diferença, quem decidiu e quem aprovou |
+| `sales` | vendas, com o lançamento que as pagou |
 | `events` | histórico |
 
 - A área pertence a quem tem o endereço dela, que é sorteado e não pode ser adivinhado. Um cookie lembra o visitante da sua área.
-- A área vence em 24 horas. Uma área conciliada ocupa cerca de 4 MB, então há um limite de 80 abertas. Acima dele, a que está parada há mais tempo é apagada, desde que esteja sem uso há pelo menos 1 hora. Se não houver nenhuma assim, a tela pede para tentar mais tarde.
-- Não há tarefa agendada: criar uma área apaga as vencidas.
+- A área vence em 24 horas. Uma área conciliada ocupa de 3 a 4 MB, então há um limite de 60 abertas. Acima dele, a que está parada há mais tempo é apagada, desde que esteja sem uso há pelo menos 1 hora. Se não houver nenhuma assim, a tela pede para tentar mais tarde.
+- Não há tarefa agendada: criar uma área apaga até 3 vencidas, depois de responder ao visitante, e em seguida devolve o espaço com `vacuum`.
 
 ## Limites e proteção
 
@@ -211,22 +235,22 @@ Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por núme
 ## Testes
 
 - **Motor:** cada regra e cada motivo, com casos pequenos escritos à mão.
-- **Acerto:** 30 sementes no ajuste equilibrado, com pelo menos 96% resolvidos sozinhos e no máximo 1 erro a cada 1.000. Nenhuma venda usada duas vezes, nenhum lançamento perdido e a soma sempre fechando, nos três ajustes.
+- **Acerto:** 30 sementes no ajuste equilibrado, com pelo menos 96% resolvidos sozinhos e no máximo 1 erro a cada 1.000. Nenhuma venda usada duas vezes, nenhum lançamento perdido e a prova sempre fechando, nos três ajustes.
 - **Leitor de OFX:** ida e volta do exemplo, variações reais do formato e arquivos quebrados.
-- **Banco:** isolamento entre áreas, tabela de permissões por papel, histórico que não pode ser alterado, dois cliques em conciliar, duas pessoas decidindo o mesmo caso, dois casos disputando a mesma venda e a prova dos valores depois de cada operação.
+- **Banco:** isolamento entre áreas, tabela de permissões por papel, extrato e histórico que não podem ser alterados, aprovação que não pode ser pulada, dois cliques em conciliar, duas pessoas decidindo o mesmo caso, dois casos disputando a mesma venda e a prova depois de cada operação.
 - **Navegador:** do início ao resultado nos dois idiomas, revisão só pelo teclado, aprovação pela gerente em outra aba, auditor sem botões de mudança, CSV e nenhuma falha no axe.
 
 O CI roda tipos, lint, formatação, testes, build, varredura de segredos e a subida por Docker em cada pull request e em cada envio à `main`.
 
 ## Aparência
 
-Papel zebrado de formulário contínuo, aquele verde e branco das impressoras matriciais, com as furações nas laterais: a zebra que ajuda o olho a seguir a linha é a própria identidade. Números em fonte de largura fixa. Um carimbo "CONFERE" marca o que foi resolvido. Tema claro único, para contrastar com um portfólio escuro.
+Papel zebrado de formulário contínuo, aquele verde e branco das impressoras matriciais, com as furações nas laterais: a zebra que ajuda o olho a seguir a linha é a própria identidade. Números em fonte de largura fixa. Um carimbo "CONFERE" marca o que foi resolvido. Tema claro único.
 
 ## Caminhos considerados
 
 | Caminho | Vantagem | Custo |
 |---|---|---|
-| **Motor puro em TypeScript (escolhido)** | Cada regra é testável sozinha, e o acerto pode ser medido em dezenas de sementes sem banco. | Os dados do mês precisam caber na memória, o que vale para dezenas de milhares de lançamentos. |
+| **Motor puro em TypeScript (escolhido)** | Cada regra é testável sozinha, e o acerto pode ser medido em dezenas de extratos sem banco. | Os dados do mês precisam caber na memória, o que vale para dezenas de milhares de lançamentos. |
 | Motor em SQL | Aguenta volumes maiores sem tirar os dados do banco. | Nomes parecidos e somas de vendas ficam difíceis de ler e de testar. |
 | Modelo de linguagem decidindo as dúvidas | Entende descrições livres. | Custa por uso, varia entre execuções e não explica o motivo de forma verificável. |
 
