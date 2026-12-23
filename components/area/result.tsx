@@ -21,7 +21,7 @@ export function Result({ visit, report, overview }: Props) {
     <>
       <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[6fr_7fr]">
         <div>
-          <Title moment="result">{t.overview.title}</Title>
+          <Title>{t.overview.title}</Title>
           <p
             aria-hidden
             className="font-dots text-[clamp(4.5rem,17vw,7.5rem)] leading-[0.8] font-black tracking-[-0.06em] text-stamp"
@@ -79,10 +79,7 @@ export function Result({ visit, report, overview }: Props) {
 
 function Go({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <PageLink
-      href={href}
-      className="relative inline-block font-semibold text-stamp underline underline-offset-4 hover:text-press"
-    >
+    <PageLink href={href} className="link font-semibold">
       {children}
     </PageLink>
   );
@@ -291,11 +288,7 @@ function Files({ visit: { t, area } }: { visit: Visit }) {
       <ul className="mt-2 flex flex-wrap gap-x-8 gap-y-1">
         {files.map(([name, label]) => (
           <li key={name}>
-            <a
-              href={`/w/${area.slug}/${name}`}
-              download
-              className="inline-block py-1 text-stamp underline underline-offset-4 hover:text-press"
-            >
+            <a href={`/w/${area.slug}/${name}`} download className="link">
               {label}
             </a>
           </li>

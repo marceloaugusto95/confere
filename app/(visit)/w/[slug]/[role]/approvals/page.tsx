@@ -31,10 +31,8 @@ export default async function ApprovalsPage({ params, searchParams }: Props) {
   const { t, role } = visit;
   return (
     <Frame visit={visit} page="approvals" counts={counts}>
-      <Title moment={decisions.length} lead={t.approvals.lead}>
-        {t.approvals.title}
-      </Title>
       <News visit={visit} problem={filters.problem} done={done} />
+      <Title lead={t.approvals.lead}>{t.approvals.title}</Title>
       {decisions.length === 0 && <p className="text-lg">{t.approvals.empty}</p>}
       {decisions.length > 0 && !can(role, "approve") && (
         <div className="mb-8">

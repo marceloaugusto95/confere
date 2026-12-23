@@ -96,6 +96,12 @@ create table sales (
 
 create index sales_by_payment on sales (workspace_id, paid_by);
 
+-- An area is born with thousands of rows at once. Statistics only know the older
+-- areas, so Postgres would plan the queries of a new one as if it were empty, and
+-- compare every sale with every entry. Without them, it assumes an average area.
+alter table entries alter column workspace_id set statistics 0;
+alter table sales alter column workspace_id set statistics 0;
+
 create table events (
   id           bigint generated always as identity primary key,
   workspace_id integer not null references workspaces on delete cascade,

@@ -46,10 +46,8 @@ export default async function ReviewPage({ params, searchParams }: Props) {
       counts={counts}
       path={`/review${toQuery({ reason, line })}`}
     >
-      <Title moment={open ? null : `empty ${reason}`} lead={t.review.lead}>
-        {t.review.title}
-      </Title>
       <News visit={visit} problem={problem} done={done} />
+      <Title lead={t.review.lead}>{t.review.title}</Title>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-x-12 gap-y-14 lg:grid-cols-[minmax(0,1fr)_19rem]">
         {open ? (
           <OpenCase visit={visit} open={open} filters={filters} />
@@ -60,7 +58,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
               {!isEmpty && (
                 <PageLink
                   href={`${base}/review`}
-                  className="relative font-semibold text-stamp underline underline-offset-4 hover:text-press"
+                  className="link font-semibold"
                 >
                   {t.review.seeAll}
                 </PageLink>

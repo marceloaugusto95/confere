@@ -19,9 +19,7 @@ export function Start({ visit: { t, lang, area, role } }: { visit: Visit }) {
   const amount = (cents: number) => formatAmount(cents, lang);
   return (
     <div className="pt-6">
-      <Title moment="start" lead={t.start.lead}>
-        {t.start.title}
-      </Title>
+      <Title lead={t.start.lead}>{t.start.title}</Title>
       <form action={reconcile.bind(null, area.slug, role)} className="mb-10">
         <Submit
           busy={
@@ -48,7 +46,7 @@ export function Start({ visit: { t, lang, area, role } }: { visit: Visit }) {
               <a
                 href={`/w/${area.slug}/statement.ofx`}
                 download
-                className="inline-block text-stamp underline underline-offset-4 hover:text-press"
+                className="link"
               >
                 {t.start.download}
               </a>

@@ -24,7 +24,9 @@ export default async function HistoryPage({ params, searchParams }: Props) {
   const { t, base } = visit;
   return (
     <Frame visit={visit} page="history" counts={counts}>
-      <Title lead={t.history.lead}>{t.history.title}</Title>
+      <Title moment={list.page} lead={t.history.lead}>
+        {t.history.title}
+      </Title>
       <Events visit={visit} events={list.items} />
       <Pagination
         visit={visit}

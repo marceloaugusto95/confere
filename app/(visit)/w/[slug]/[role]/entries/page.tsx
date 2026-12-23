@@ -36,7 +36,7 @@ export default async function EntriesPage({ params, searchParams }: Props) {
       counts={counts}
       path={`/entries${toQuery(filters)}`}
     >
-      <Title>{t.entries.title}</Title>
+      <Title moment={list.page}>{t.entries.title}</Title>
       <Form
         action={`${base}/entries`}
         prefetch={false}
@@ -88,10 +88,7 @@ export default async function EntriesPage({ params, searchParams }: Props) {
         </p>
         {isFiltered && (
           // A full page load, so the fields of the form start again too.
-          <a
-            href={`${base}/entries`}
-            className="py-1 font-semibold text-stamp underline underline-offset-4 hover:text-press"
-          >
+          <a href={`${base}/entries`} className="link font-semibold">
             {t.entries.clear}
           </a>
         )}
@@ -153,7 +150,7 @@ function Table({ visit: { t, lang, base }, entries }: TableProps) {
               <td role="cell" className="order-1 col-span-3 min-w-0">
                 <PageLink
                   href={`${base}/entries/${entry.line}`}
-                  className="relative inline-block font-mono text-sm break-words underline decoration-edge underline-offset-4 hover:text-stamp"
+                  className="relative inline-block font-mono text-sm leading-6 break-words underline decoration-edge underline-offset-4 hover:text-stamp"
                 >
                   {entry.memo}
                 </PageLink>

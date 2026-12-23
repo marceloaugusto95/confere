@@ -2,9 +2,9 @@ import Form from "next/form";
 import type { ReactNode } from "react";
 import { decide, leaveNote } from "@/app/actions";
 import { OnlyFor } from "@/components/area/frame";
-import { Heading } from "@/components/area/heading";
 import { BELOW, EntryLine, SaleLines } from "@/components/area/lines";
 import { PageLink } from "@/components/area/page-link";
+import { Landing } from "@/components/landing";
 import { Submit } from "@/components/submit";
 import { MAX_NOTE } from "@/lib/decisions";
 import { type Candidate, canSearch } from "@/lib/engine/candidates";
@@ -28,14 +28,14 @@ export function OpenCase({ visit, open, filters }: Props) {
   const options = { visit, entry, place, isMine };
   return (
     <section aria-labelledby="case">
-      <Heading
+      <Landing
+        as="h2"
         id="case"
-        level="h2"
         moment={entry.line}
         className="mb-3 text-xl font-semibold"
       >
         {t.review.entry(formatNumber(entry.line, lang))}
-      </Heading>
+      </Landing>
       <EntryLine visit={visit} entry={entry} />
       <div className={`mt-3 space-y-1 ${BELOW}`}>
         <p>
@@ -54,7 +54,7 @@ export function OpenCase({ visit, open, filters }: Props) {
           <p key={twin.line}>
             <PageLink
               href={`${base}/entries/${twin.line}`}
-              className="relative font-semibold text-stamp underline underline-offset-4 hover:text-press"
+              className="link font-semibold"
             >
               {t.review.twin(
                 formatNumber(twin.line, lang),

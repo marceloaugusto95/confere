@@ -47,7 +47,7 @@ export function Frame({ visit, page, counts, path, children }: Props) {
                   <PageLink
                     href={addressOf(area.slug, option) + (path ?? PAGES[page])}
                     aria-current={option === role ? "true" : undefined}
-                    className="relative block px-3 py-1.5 leading-tight hover:bg-bar aria-[current]:bg-ink aria-[current]:text-paper"
+                    className="relative block px-3 py-1.5 leading-tight hover:bg-bar aria-[current]:bg-ink aria-[current]:text-paper forced-colors:aria-[current]:underline"
                   >
                     <span className="font-semibold">{name}</span>{" "}
                     <span className="block text-xs sm:inline sm:text-sm">
@@ -104,7 +104,7 @@ export function OnlyFor({
       {t.area.only(name, t.area.people[role].name)}
       <PageLink
         href={addressOf(area.slug, allowed) + path}
-        className="relative py-1 font-semibold text-stamp underline underline-offset-4 hover:text-press"
+        className="link font-semibold"
       >
         {t.area.become(name)}
       </PageLink>

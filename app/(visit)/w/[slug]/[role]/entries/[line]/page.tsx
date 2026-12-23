@@ -20,9 +20,6 @@ import { look, readReconciled, readVisit, type Visit } from "@/lib/visit";
 
 type Props = PageProps<"/w/[slug]/[role]/entries/[line]">;
 
-const LINK =
-  "relative font-semibold text-stamp underline underline-offset-4 hover:text-press";
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { t, lang } = await readVisit(params);
   const { line } = readFilters(await params);
@@ -49,14 +46,12 @@ export default async function EntryPage({ params, searchParams }: Props) {
       path={`/entries/${line}`}
     >
       <p className="mb-2">
-        <PageLink href={`${base}/entries`} className={LINK}>
+        <PageLink href={`${base}/entries`} className="link font-semibold">
           {t.entry.back}
         </PageLink>
       </p>
-      <Title moment={entry.status}>
-        {t.entry.title(formatNumber(line, lang))}
-      </Title>
       <News visit={visit} problem={problem} done={done ? entry : null} />
+      <Title>{t.entry.title(formatNumber(line, lang))}</Title>
       <EntryLine visit={visit} entry={entry} />
       <Part title={t.entry.result}>
         <Outcome visit={visit} entry={entry} />
@@ -132,7 +127,7 @@ function Outcome({ visit, entry }: { visit: Visit; entry: EntryStory }) {
         <p>
           <PageLink
             href={`${base}/review${toQuery({ line })}`}
-            className={LINK}
+            className="link font-semibold"
           >
             {t.entry.toReview}
           </PageLink>

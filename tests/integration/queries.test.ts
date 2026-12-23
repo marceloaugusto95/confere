@@ -324,6 +324,26 @@ describe("listEvents", () => {
   });
 });
 
+describe("an area that was just reconciled", () => {
+  it("opens fast, although the database only knows the older ones", async () => {
+    for (let older = 1; older <= 2; older += 1) {
+      await reconcileWorkspace(await enterWorkspace(undefined));
+    }
+    await sql("analyze entries, sales");
+    const { id, seed } = await enterWorkspace(undefined);
+    await reconcileWorkspace({ id, seed });
+
+    const start = performance.now();
+    await look(id, getOverview);
+    const [first] = (await look(id, (client) => getQueue(client, null))).cases;
+    await look(id, (client) => getCase(client, first!.line, ""));
+    await look(id, (client) => listEntries(client, filters()));
+    await look(id, exportSales);
+    // It takes some 0.1 s. Comparing every sale with every entry takes 5 s.
+    expect(performance.now() - start).toBeLessThan(1_500);
+  });
+});
+
 describe("the files to download", () => {
   it("have every entry and every sale, and add up to the statement", async () => {
     const area = await enterWorkspace(undefined);

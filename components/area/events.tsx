@@ -27,7 +27,7 @@ export function Events({ visit, events }: Props) {
               <p className="flex flex-wrap gap-x-4">
                 <PageLink
                   href={`${base}/entries/${event.line}`}
-                  className="relative font-semibold text-stamp underline underline-offset-4 hover:text-press"
+                  className="link font-semibold"
                 >
                   {t.history.entry(formatNumber(event.line, lang))}
                 </PageLink>

@@ -1,3 +1,4 @@
+import { Landing } from "@/components/landing";
 import { Stamp } from "@/components/stamp";
 import type { Filters } from "@/lib/filters";
 import { formatNumber } from "@/lib/format";
@@ -11,26 +12,20 @@ type Props = {
   done: EntryStory | null;
 };
 
-/**
- * What the last change did. The region stays on the page even when empty: a
- * screen reader only announces what changes in a region it already knows.
- */
+/** What the last change did. It comes before the title, because the reading goes on from here. */
 export function News({ visit, problem, done }: Props) {
+  if (!problem && !done) return null;
   const isGood = done !== null && done.isRight !== false && !problem;
   return (
-    <div role="status" className="not-empty:mb-6">
-      {(problem ?? done) && (
-        <p
-          key={done?.line ?? problem}
-          className={`flex flex-wrap items-center gap-x-5 gap-y-2 border-l-4 py-2 pl-4 ${isGood ? "border-stamp" : "border-pencil"}`}
-        >
-          <span>
-            {problem ? visit.t.problems[problem] : tell(visit, done!)}
-          </span>
-          {isGood && done.status === "settled" && <Stamp className="text-sm" />}
-        </p>
-      )}
-    </div>
+    <Landing
+      as="p"
+      isNews
+      moment={problem ?? done?.line}
+      className={`mb-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-l-4 py-2 pl-4 ${isGood ? "border-stamp" : "border-pencil"}`}
+    >
+      <span>{problem ? visit.t.problems[problem] : tell(visit, done!)}</span>
+      {isGood && done.status === "settled" && <Stamp className="text-sm" />}
+    </Landing>
   );
 }
 

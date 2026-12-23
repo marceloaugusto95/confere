@@ -115,6 +115,19 @@
   padding-inline: var(--gutter);
 }
 
+/* As a block it is as high as its line, which is enough for a finger. */
+@utility link {
+  position: relative;
+  display: inline-block;
+  color: var(--color-stamp);
+  text-decoration-line: underline;
+  text-underline-offset: 4px;
+
+  @variant hover {
+    color: var(--color-press);
+  }
+}
+
 /* Where one page of the paper ends and the next begins. */
 @utility perforation {
   margin-inline: calc((var(--strip) + var(--gutter)) * -1);

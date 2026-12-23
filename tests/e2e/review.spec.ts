@@ -1,0 +1,120 @@
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { Visitor } from "./visitor";
+
+async function tabTo(page: Page, target: Locator) {
+  for (let presses = 0; presses < 250; presses += 1) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((node) => node === document.activeElement)) {
+      return;
+    }
+  }
+  throw new Error(`Tab never got to ${target}`);
+}
+
+test("reviews with the keyboard alone, on pages that axe approves", async ({
+  page,
+}) => {
+  const visitor = new Visitor(page);
+  const { t } = visitor;
+  const press = (key: string) => page.keyboard.press(key);
+
+  await page.goto("/");
+  await visitor.expectAccessiblePage();
+  await tabTo(page, visitor.button(t.home.enter));
+  await press("Enter");
+  await expect(visitor.runButton()).toBeVisible();
+  await tabTo(page, visitor.runButton());
+  await press("Enter");
+
+  // What had the focus is gone, so the reading goes on from the title.
+  await expect(visitor.heading(t.overview.title)).toBeFocused();
+  const toReview = page
+    .getByRole("main")
+    .getByRole("link", { name: t.overview.toReview, exact: true })
+    .last();
+  await tabTo(page, toReview);
+  await press("Enter");
+  await expect(visitor.heading(t.review.title)).toBeFocused();
+
+  const first = await visitor.openLine();
+  await tabTo(page, visitor.bestSale());
+  await press("Enter");
+  await visitor.expectNews(t.review.entry(first));
+  expect(await visitor.openLine()).not.toBe(first);
+  await visitor.expectAccessiblePage();
+
+  // The same button is there for the next case, and a second Enter must not decide it.
+  const second = await visitor.openLine();
+  await tabTo(page, visitor.button(t.notSales.other));
+  await press("Enter");
+  await visitor.expectNews(t.review.entry(second));
+
+  const third = await visitor.openLine();
+  await tabTo(page, page.getByRole("textbox", { name: t.review.laterHint }));
+  await page.keyboard.type("Asked the customer for the receipt");
+  await press("Tab");
+  await press("Enter");
+  await visitor.expectNews(t.done.noted(third));
+
+  // Another case takes the place of the first one, far from the link in the queue.
+  await tabTo(page, page.getByRole("complementary").getByRole("link").last());
+  await press("Enter");
+  await expect(page.locator("#case")).toBeFocused();
+  expect(await visitor.openLine()).toBe(third);
+});
+
+test("finds a sale that was not suggested", async ({ page }) => {
+  const visitor = new Visitor(page);
+  const { t } = visitor;
+  await visitor.reconcile();
+  await visitor.open("review");
+  await visitor.openReason("no_sale");
+  const line = await visitor.openLine();
+
+  await page.getByRole("searchbox").fill("maria");
+  await visitor.button(t.review.toSearch).click();
+  await visitor.expectFound("“maria”");
+  await visitor.expectAccessiblePage();
+  await visitor.bestSale().click();
+  await visitor.expectNews(t.review.entry(line));
+
+  // The reason that was chosen is kept for the next case.
+  await expect(page).toHaveURL(/reason=no_sale/);
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+});
+
+test("says so when somebody else was faster", async ({ page, context }) => {
+  const visitor = new Visitor(page);
+  const { t } = visitor;
+  await visitor.reconcile();
+  await visitor.open("review");
+  const other = new Visitor(await context.newPage());
+  await other.page.goto(page.url());
+
+  const line = await visitor.openLine();
+  await other.button(t.notSales.other).click();
+  await other.expectNews(t.review.entry(line));
+  await visitor.button(t.notSales.other).click();
+  await visitor.expectNews(t.problems.already_decided);
+  expect(await visitor.openLine()).not.toBe(line);
+});
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("everything still works", async ({ page }) => {
+    const visitor = new Visitor(page);
+    const { t } = visitor;
+    await visitor.reconcile();
+    await visitor.open("review");
+    const line = await visitor.openLine();
+    await visitor.bestSale().click();
+    await expect(
+      page.getByText(new RegExp(`^${t.review.entry(line)} `)),
+    ).toBeVisible();
+
+    await page.getByRole("searchbox").fill("maria");
+    await visitor.button(t.review.toSearch).click();
+    await visitor.expectFound("“maria”");
+  });
+});

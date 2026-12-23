@@ -1,20 +1,22 @@
-import { Heading } from "@/components/area/heading";
+import { Landing } from "@/components/landing";
 
 type Props = {
-  moment?: string | number | null;
+  /** The part of a list that is on the page. */
+  moment?: number;
   lead?: string;
   children: string;
 };
 
-export function Title({ moment = null, lead, children }: Props) {
+export function Title({ moment, lead, children }: Props) {
   return (
     <div className="mb-6">
-      <Heading
+      <Landing
+        as="h1"
         moment={moment}
         className="font-mono text-3xl font-semibold tracking-tight sm:text-4xl"
       >
         {children}
-      </Heading>
+      </Landing>
       {lead && <p className="mt-2 max-w-[46rem] text-soft">{lead}</p>}
     </div>
   );
