@@ -1,14 +1,14 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { Visitor } from "./visitor";
 
-async function tabTo(page: Page, target: Locator) {
-  for (let presses = 0; presses < 250; presses += 1) {
-    await page.keyboard.press("Tab");
+async function tabTo(page: Page, target: Locator, key = "Tab") {
+  for (let presses = 0; presses < 60; presses += 1) {
+    await page.keyboard.press(key);
     if (await target.evaluate((node) => node === document.activeElement)) {
       return;
     }
   }
-  throw new Error(`Tab never got to ${target}`);
+  throw new Error(`${key} never got to ${target}`);
 }
 
 test("reviews with the keyboard alone, on pages that axe approves", async ({
@@ -36,6 +36,11 @@ test("reviews with the keyboard alone, on pages that axe approves", async ({
   await press("Enter");
   await expect(visitor.heading(t.review.title)).toBeFocused();
 
+  // This doubt always has a sale to choose. The queue is after the case, so it takes back there.
+  await tabTo(page, visitor.reason("name_unsure"));
+  await press("Enter");
+  await expect(page.locator("#case")).toBeFocused();
+
   const first = await visitor.openLine();
   await tabTo(page, visitor.bestSale());
   await press("Enter");
@@ -56,8 +61,9 @@ test("reviews with the keyboard alone, on pages that axe approves", async ({
   await press("Enter");
   await visitor.expectNews(t.done.noted(third));
 
-  // Another case takes the place of the first one, far from the link in the queue.
-  await tabTo(page, page.getByRole("complementary").getByRole("link").last());
+  // The case that was left for later is the last of the queue, which is closer from behind.
+  const last = page.getByRole("complementary").getByRole("link").last();
+  await tabTo(page, last, "Shift+Tab");
   await press("Enter");
   await expect(page.locator("#case")).toBeFocused();
   expect(await visitor.openLine()).toBe(third);
@@ -107,6 +113,7 @@ test.describe("without JavaScript", () => {
     const { t } = visitor;
     await visitor.reconcile();
     await visitor.open("review");
+    await visitor.openReason("name_unsure");
     const line = await visitor.openLine();
     await visitor.bestSale().click();
     await expect(

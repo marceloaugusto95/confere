@@ -31,7 +31,8 @@ export function OpenCase({ visit, open, filters }: Props) {
       <Landing
         as="h2"
         id="case"
-        moment={entry.line}
+        // Whoever chooses in the queue is taken to the case, even if it is the same one.
+        moment={`${filters.reason} ${entry.line}`}
         className="mb-3 text-xl font-semibold"
       >
         {t.review.entry(formatNumber(entry.line, lang))}

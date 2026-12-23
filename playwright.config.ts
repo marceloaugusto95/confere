@@ -12,6 +12,8 @@ export default defineConfig({
   workers: 2,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  // Some tests go through the whole month, and one of them presses Tab all the way.
+  timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {

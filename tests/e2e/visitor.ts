@@ -45,13 +45,16 @@ export class Visitor {
     await expect(this.page).toHaveURL(new RegExp(`/${page}$`));
   }
 
-  /** The cases that wait for one reason. */
-  async openReason(reason: keyof Dictionary["reasons"]) {
-    await this.page
+  /** The link to the cases that wait for one reason. */
+  reason(name: keyof Dictionary["reasons"]): Locator {
+    return this.page
       .getByRole("navigation", { name: this.t.review.reasons })
-      .getByRole("link", { name: this.t.reasons[reason].label })
-      .click();
-    await expect(this.page).toHaveURL(new RegExp(`reason=${reason}`));
+      .getByRole("link", { name: this.t.reasons[name].label });
+  }
+
+  async openReason(name: keyof Dictionary["reasons"]) {
+    await this.reason(name).click();
+    await expect(this.page).toHaveURL(new RegExp(`reason=${name}`));
   }
 
   async become(role: Role) {
