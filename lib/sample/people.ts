@@ -76,7 +76,7 @@ export function shownByBank(name: string, luck: Luck): string {
       .map((word) => word.charAt(0));
     return [first, ...middle, last].join(" ");
   }
-  if (style < 90) return plain(name).slice(0, luck.between(14, 22)).trim();
+  if (style < 93) return plain(name).slice(0, luck.between(14, 22)).trim();
   return `${first} ${last.charAt(0)}`;
 }
 
