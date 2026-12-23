@@ -28,13 +28,13 @@ export type Settled = {
   differenceCents: number;
 };
 
-export type Doubt = { line: number; reason: Reason };
+type Doubt = { line: number; reason: Reason };
 
 /** Every entry is in one of the two lists, and no sale is used twice. */
 export type Reconciliation = { settled: Settled[]; doubts: Doubt[] };
 
 /** A pix usually arrives on the day of the sale, and rarely later than this. */
-export const PIX_DAYS = 3;
+const PIX_DAYS = 3;
 const LOOSE_DAYS = 7;
 /** A boleto paid before a long weekend is credited this many days later. */
 const CREDIT_DAYS = 4;

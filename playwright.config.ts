@@ -3,11 +3,13 @@ import { testDatabaseUrl } from "./tests/integration/test-database.ts";
 
 const PORT = 3101;
 const isCI = Boolean(process.env.CI);
+/** A site that is already running, such as the container or the published one. */
+const site = process.env.SITE;
 
-/** Runs against the production build, so "pnpm build" comes first. */
+/** Without a site, starts the production build, so "pnpm build" comes first. */
 export default defineConfig({
   testDir: "tests/e2e",
-  globalSetup: "./tests/e2e/global-setup.ts",
+  globalSetup: site ? undefined : "./tests/e2e/global-setup.ts",
   fullyParallel: true,
   workers: 2,
   forbidOnly: isCI,
@@ -17,19 +19,21 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: `http://localhost:${PORT}`,
+    baseURL: site ?? `http://localhost:${PORT}`,
     trace: "retain-on-failure",
   },
   projects: [
     { name: "desktop", use: devices["Desktop Chrome"] },
     { name: "phone", use: devices["Pixel 7"], testMatch: "month.spec.ts" },
   ],
-  webServer: {
-    command: `node scripts/migrate.ts && pnpm start -p ${PORT}`,
-    url: `http://localhost:${PORT}/robots.txt`,
-    env: {
-      DATABASE_URL: testDatabaseUrl(),
-      DATABASE_URL_UNPOOLED: testDatabaseUrl(),
-    },
-  },
+  webServer: site
+    ? undefined
+    : {
+        command: `node scripts/migrate.ts && pnpm start -p ${PORT}`,
+        url: `http://localhost:${PORT}/robots.txt`,
+        env: {
+          DATABASE_URL: testDatabaseUrl(),
+          DATABASE_URL_UNPOOLED: testDatabaseUrl(),
+        },
+      },
 });

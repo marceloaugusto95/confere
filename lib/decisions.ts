@@ -16,7 +16,7 @@ type Answer = { line: number; note: string };
 type LockedEntry = Entry & { notSale: NotSale | null };
 
 /** One payment can cover this many purchases of a customer. */
-export const MAX_SALES = 3;
+const MAX_SALES = 3;
 export const MAX_NOTE = 500;
 
 /** The analyst says what an entry is. Some decisions then wait for the manager. */

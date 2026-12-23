@@ -3,7 +3,7 @@ import type { Entry } from "@/lib/engine/types";
 // OFX is what Brazilian banks export. The older version looks like HTML
 // without closing tags, and the newer one is XML. This reads both.
 
-export type OfxProblem = "not_ofx" | "no_entries" | "bad_entry" | "repeated_id";
+type OfxProblem = "not_ofx" | "no_entries" | "bad_entry" | "repeated_id";
 
 export class OfxError extends Error {
   readonly code: OfxProblem;

@@ -20,7 +20,7 @@ export type Report = {
   presets: Record<Preset, PresetResult>;
 };
 
-export type PresetResult = {
+type PresetResult = {
   settled: number;
   doubts: number;
   wrong: number;

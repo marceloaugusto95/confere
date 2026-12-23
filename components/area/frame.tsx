@@ -5,7 +5,7 @@ import { ROLES } from "@/lib/permissions";
 import type { Counts } from "@/lib/queries";
 import { addressOf, type Visit } from "@/lib/visit";
 
-export const PAGES = {
+const PAGES = {
   overview: "",
   review: "/review",
   approvals: "/approvals",
@@ -13,7 +13,7 @@ export const PAGES = {
   history: "/history",
 };
 
-export type PageName = keyof typeof PAGES;
+type PageName = keyof typeof PAGES;
 
 type Props = {
   visit: Visit;
