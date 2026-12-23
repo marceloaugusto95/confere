@@ -2,10 +2,8 @@ export const LANGS = ["en", "pt"] as const;
 
 export type Lang = (typeof LANGS)[number];
 
-export const LOCALES = { en: "en-US", pt: "pt-BR" } satisfies Record<
-  Lang,
-  string
->;
+/** What the browser and Intl call each language. */
+export const LOCALES = { en: "en", pt: "pt-BR" } satisfies Record<Lang, string>;
 
 /** Written by the language switch, and read by the pages that are drawn on request. */
 export const LANG_COOKIE = "lang";

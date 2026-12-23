@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ErrorCode } from "@/lib/errors";
 
 /** The queue also has what the manager reopened, which has no reason of its own. */
 export const REASONS = [
@@ -22,6 +23,14 @@ export const RULES = [
   "not_sale",
 ] as const;
 
+const PROBLEMS = [
+  "already_decided",
+  "sale_taken",
+  "invalid_request",
+  "not_found",
+  "forbidden",
+] as const satisfies ErrorCode[];
+
 const MAX_SEARCH = 80;
 
 /** An address can be typed, shared or old. What makes no sense in it is ignored. */
@@ -42,9 +51,14 @@ const Filters = z.object({
   page: positive().catch(1),
   reason: z.enum(REASONS).nullable().catch(null),
   line: positive().nullable().catch(null),
+  // What the last change did: the entry that it changed, or why it did not happen.
+  done: positive().nullable().catch(null),
+  problem: z.enum(PROBLEMS).nullable().catch(null),
 });
 
 export type Filters = z.infer<typeof Filters>;
+/** Why a change did not happen. Only opening an area can find the demo full. */
+export type Problem = NonNullable<Filters["problem"]>;
 
 export function readFilters(address: Record<string, unknown>): Filters {
   return Filters.parse(address);

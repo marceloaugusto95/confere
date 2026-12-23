@@ -105,7 +105,7 @@ export function searchSales(
   text: string,
   open: readonly Sale[],
 ): Candidate[] {
-  if (entry.cents < 0) return [];
+  if (!canSearch(entry)) return [];
   const memo = readMemo(entry);
   const number = /^#?(\d+)$/.exec(text.trim())?.[1];
   const cents = parseCents(text);
@@ -121,6 +121,11 @@ export function searchSales(
     .map((sale) => weigh(entry, memo, [sale]))
     .sort(byDistance)
     .slice(0, MAX_FOUND);
+}
+
+/** A card deposit pays all the sales of its day, and money that went out pays none. */
+export function canSearch(entry: Entry): boolean {
+  return entry.cents > 0 && readMemo(entry).kind !== "card";
 }
 
 function weigh(entry: Entry, memo: Memo, sales: Sale[]): Candidate {

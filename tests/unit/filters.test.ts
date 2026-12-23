@@ -10,6 +10,8 @@ describe("readFilters", () => {
         page: "3",
         reason: "no_sale",
         line: "42",
+        done: "41",
+        problem: "sale_taken",
       }),
     ).toEqual({
       q: "maria",
@@ -17,6 +19,8 @@ describe("readFilters", () => {
       page: 3,
       reason: "no_sale",
       line: 42,
+      done: 41,
+      problem: "sale_taken",
     });
   });
 
@@ -27,6 +31,8 @@ describe("readFilters", () => {
       page: 1,
       reason: null,
       line: null,
+      done: null,
+      problem: null,
     });
   });
 
@@ -34,7 +40,8 @@ describe("readFilters", () => {
     { q: ["a", "b"], show: ["late", "card"], page: ["1", "2"], line: ["1"] },
     { show: "'; drop table", page: "-1", reason: "constructor", line: "1.5" },
     { show: "", page: "1e99", reason: "", line: "99999999999999999999" },
-    { show: "x".repeat(5000), page: "NaN", line: "abc" },
+    { show: "x".repeat(5000), page: "NaN", line: "abc", done: "-1" },
+    { problem: "<script>" },
     { q: "\u0000", page: "0", line: "0" },
   ])("ignores what makes no sense: %j", (address) => {
     expect(readFilters(address)).toEqual(readFilters({}));

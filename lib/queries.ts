@@ -13,12 +13,15 @@ import { parseCents } from "@/lib/money";
 
 export type Client = Pick<PoolClient, "query">;
 
+/** The loose preset is measured and never applied. */
+export type AppliedRule = Exclude<Rule, "amount">;
+
 /** An entry of the statement and what became of it. */
 export type EntryState = Entry & {
   status: "review" | "waiting" | "settled";
   /** Why the rules did not settle it. Empty after the manager reopens it. */
   reason: Reason | null;
-  rule: Rule | null;
+  rule: AppliedRule | null;
   notSale: NotSale | null;
   /** The entry minus what its sales should bring in. */
   differenceCents: number;
@@ -148,6 +151,18 @@ export async function getOverview(client: Client): Promise<Overview> {
     waiting: inStatus("waiting"),
     open: open[0]!,
   };
+}
+
+/** What waits for each person. */
+export type Counts = { review: number; waiting: number };
+
+export async function getCounts(client: Client): Promise<Counts> {
+  const { rows } = await client.query<Counts>(
+    `select count(*) filter (where status = 'review') as review,
+            count(*) filter (where status = 'waiting') as waiting
+       from entries`,
+  );
+  return rows[0]!;
 }
 
 export type QueueReason = NonNullable<Filters["reason"]>;

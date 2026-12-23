@@ -181,6 +181,8 @@ describe("searchSales", () => {
     expect(searchSales(fee, "maria", open)).toEqual([]);
     const card = aSale(1004, { customer: "Maria Card", method: "card" });
     expect(searchSales(anEntry(), "card", [card])).toEqual([]);
+    const deposit = anEntry({ memo: "DEPOSITO CARTOES DUNA" });
+    expect(searchSales(deposit, "maria", open)).toEqual([]);
   });
 
   it("stops at ten", () => {

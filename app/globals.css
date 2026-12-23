@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+/*
+ * Continuous paper with green bars, as it came out of the printers of
+ * accounting offices. What is printed is black, the stamp and what can be
+ * pressed are blue, and a red pencil marks what needs a second look.
+ */
+@theme {
+  --font-sans: var(--plex-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--plex-mono), ui-monospace, monospace;
+  --font-dots: var(--doto), var(--plex-mono), monospace;
+
+  --color-desk: #c8d2cb;
+  --color-paper: #fcfdf8;
+  --color-bar: #dceee0;
+  --color-rule: #a9c4b1;
+  --color-edge: #6d8376;
+  --color-ink: #17231c;
+  --color-soft: #45564c;
+  --color-stamp: #2f3fa8;
+  --color-press: #22307f;
+  --color-pencil: #a81e1a;
+
+  --animate-stamp: stamp 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  --animate-feed: feed 0.9s linear infinite;
+
+  @keyframes stamp {
+    from {
+      opacity: 0;
+      scale: 1.9;
+    }
+  }
+  @keyframes feed {
+    to {
+      background-position-y: 1.5rem;
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-desk);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-stamp);
+    outline-offset: 2px;
+  }
+
+  /* These receive the focus only to be read, so there is nothing to show. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: max(1rem, 1em);
+  }
+}
+
+/* The paper, with the holes that pulled it through the printer. */
+@utility sheet {
+  --strip: 1rem;
+  --gutter: 0.75rem;
+  position: relative;
+  padding-inline: calc(var(--strip) + var(--gutter));
+  background: var(--color-paper);
+
+  @variant sm {
+    --strip: 2.25rem;
+    --gutter: 1.5rem;
+  }
+
+  &::before,
+  &::after {
+    position: absolute;
+    inset-block: 0;
+    width: var(--strip);
+    content: "";
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 32'%3E%3Ccircle cx='18' cy='16' r='6' fill='%23c8d2cb' stroke='%2391a599'/%3E%3C/svg%3E")
+      center top / 2.25rem 2rem repeat-y;
+  }
+
+  &::before {
+    left: 0;
+    border-right: 1px dashed var(--color-rule);
+  }
+
+  &::after {
+    right: 0;
+    border-left: 1px dashed var(--color-rule);
+  }
+}
+
+/* Reaches the perforated edges of the paper. */
+@utility bleed {
+  margin-inline: calc(var(--gutter) * -1);
+}
+
+/* The same distance from the edge as the text around it. */
+@utility inset {
+  padding-inline: var(--gutter);
+}
+
+/* Where one page of the paper ends and the next begins. */
+@utility perforation {
+  margin-inline: calc((var(--strip) + var(--gutter)) * -1);
+  border-top: 2px dashed var(--color-rule);
+}
+
+@utility bars {
+  & > :nth-child(odd) {
+    background: var(--color-bar);
+  }
+}
+
+@utility stamp {
+  display: inline-block;
+  border: 0.16em double currentColor;
+  border-radius: 0.2em;
+  padding: 0.05em 0.4em;
+  color: var(--color-stamp);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  rotate: -7deg;
+  mix-blend-mode: multiply;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: var(--animate-stamp);
+  }
+}
+
+@utility feeding {
+  background-image: linear-gradient(
+    var(--color-bar) 50%,
+    var(--color-paper) 50%
+  );
+  background-size: 100% 1.5rem;
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: var(--animate-feed);
+  }
+}
