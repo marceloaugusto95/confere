@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type Actor, inWorkspace } from "@/lib/db";
-import { approve, decide, leaveNote, reopen } from "@/lib/decisions";
+import { approve, decide, leaveNote, reopen, sendBack } from "@/lib/decisions";
 import { type Filters, readFilters } from "@/lib/filters";
 import { reconcileWorkspace } from "@/lib/import";
 import {
@@ -8,6 +8,7 @@ import {
   exportEntries,
   exportSales,
   getCase,
+  getChange,
   getEntry,
   getOverview,
   getQueue,
@@ -17,7 +18,7 @@ import {
   PAGE_SIZE,
 } from "@/lib/queries";
 import { enterWorkspace } from "@/lib/workspaces";
-import { createArea, sql, startWithCleanDatabase } from "./helpers";
+import { createArea, lastEvent, sql, startWithCleanDatabase } from "./helpers";
 
 startWithCleanDatabase();
 
@@ -102,7 +103,11 @@ describe("the queue", () => {
       bySystem,
       { reason: "no_sale" },
     ]);
-    await reopen(as(id, "manager"), { line: 3, note: "Check it." });
+    await reopen(as(id, "manager"), {
+      line: 3,
+      note: "Check it.",
+      seen: 0,
+    });
     const queue = await look(id, (client) => getQueue(client, "no_sale"));
     expect(linesOf(queue.cases)).toEqual([2, 4]);
     expect(queue.total).toBe(4);
@@ -141,7 +146,10 @@ describe("getCase", () => {
     );
     const found = await look(id, (client) => getCase(client, 1, "jose"));
     expect(found!.candidates).toEqual([]);
-    expect(found!.found).toMatchObject([{ sales: [{ number: 1 }] }]);
+    expect(found!.found).toMatchObject({
+      total: 1,
+      closest: [{ sales: [{ number: 1 }] }],
+    });
   });
 
   it("points to the entry that had already paid", async () => {
@@ -178,13 +186,21 @@ describe("listApprovals", () => {
       [{ cents: 9_000 }, {}, { memo: "PIX RECEBIDO RUI DIAS" }],
       [{}, { customer: "Rui Dias" }],
     );
-    await decide(as(id, "analyst"), { line: 3, notSale: "other" });
-    await decide(as(id, "analyst"), { line: 1, sales: [1] });
+    const third = await decide(as(id, "analyst"), {
+      line: 3,
+      notSale: "other",
+    });
+    const first = await decide(as(id, "analyst"), { line: 1, sales: [1] });
     expect(await look(id, listApprovals)).toMatchObject([
-      { line: 1, differenceCents: -1_000, sales: [{ number: 1 }] },
-      { line: 3, notSale: "other", sales: [] },
+      {
+        line: 1,
+        differenceCents: -1_000,
+        sales: [{ number: 1 }],
+        lastEvent: first,
+      },
+      { line: 3, notSale: "other", sales: [], lastEvent: third },
     ]);
-    await approve(as(id, "manager"), { line: 1 });
+    await approve(as(id, "manager"), { line: 1, seen: first });
     expect(linesOf(await look(id, listApprovals))).toEqual([3]);
   });
 });
@@ -276,10 +292,11 @@ describe("getEntry", () => {
     const id = await createArea([{ cents: 9_000 }, {}], [{}, {}]);
     await leaveNote(as(id, "analyst"), { line: 1, note: "Asked." });
     await decide(as(id, "analyst"), { line: 2, sales: [2] });
-    await decide(as(id, "analyst"), { line: 1, sales: [1] });
-    await approve(as(id, "manager"), { line: 1 });
+    const seen = await decide(as(id, "analyst"), { line: 1, sales: [1] });
+    await approve(as(id, "manager"), { line: 1, seen });
     expect(await look(id, (client) => getEntry(client, 1))).toMatchObject({
       line: 1,
+      lastEvent: await lastEvent(id),
       cents: 9_000,
       status: "settled",
       decidedBy: "analyst",
@@ -294,6 +311,47 @@ describe("getEntry", () => {
       ],
     });
     expect(await look(id, (client) => getEntry(client, 3))).toBeNull();
+  });
+
+  it("says that nothing happened to what only the system touched", async () => {
+    const id = await createArea([bySystem]);
+    expect(await look(id, (client) => getEntry(client, 1))).toMatchObject({
+      events: [],
+      lastEvent: 0,
+    });
+  });
+});
+
+describe("getChange", () => {
+  it("tells what a change did, whatever came after it", async () => {
+    const id = await createArea([{ cents: 9_000 }], [{}]);
+    const seen = await decide(as(id, "analyst"), { line: 1, sales: [1] });
+    await sendBack(as(id, "manager"), { line: 1, note: "No.", seen });
+    expect(await look(id, (client) => getChange(client, seen))).toMatchObject({
+      actor: "analyst",
+      action: "decided",
+      line: 1,
+      details: { sales: [1], waits: true, isRight: false },
+    });
+  });
+
+  it("only knows the changes of its own area", async () => {
+    const id = await createArea([{}]);
+    const elsewhere = await createArea([{}]);
+    const event = await leaveNote(as(elsewhere, "analyst"), {
+      line: 1,
+      note: "Asked.",
+    });
+    expect(await look(id, (client) => getChange(client, event))).toBeNull();
+
+    const [imported] = await sql<{ id: number }>(
+      `insert into events (workspace_id, actor, action)
+       values ($1, 'system', 'reconciled') returning id`,
+      [id],
+    );
+    expect(
+      await look(id, (client) => getChange(client, imported!.id)),
+    ).toBeNull();
   });
 });
 

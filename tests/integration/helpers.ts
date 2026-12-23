@@ -66,6 +66,16 @@ export async function createArea(
   return id;
 }
 
+/** What a page that was just opened shows as the last event of the entry. */
+export async function lastEvent(id: number, line = 1): Promise<number> {
+  const [last] = await sql<{ id: number }>(
+    `select coalesce(max(id), 0) as id from events
+      where workspace_id = $1 and line = $2`,
+    [id, line],
+  );
+  return last!.id;
+}
+
 async function insert(table: string, row: Row) {
   const names = Object.keys(row);
   const places = names.map((_, index) => `$${index + 1}`);

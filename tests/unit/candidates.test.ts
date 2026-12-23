@@ -156,7 +156,7 @@ describe("searchSales", () => {
     aSale(1003, { customer: "Maria Souza", date: "2026-11-09" }),
   ];
   const search = (text: string) =>
-    numbers(searchSales(anEntry(), text, open)).flat();
+    numbers(searchSales(anEntry(), text, open).closest).flat();
 
   it.each([
     ["1001", [1001]],
@@ -178,15 +178,18 @@ describe("searchSales", () => {
 
   it("does not offer what one entry cannot pay", () => {
     const fee = anEntry({ cents: -10_000 });
-    expect(searchSales(fee, "maria", open)).toEqual([]);
+    const nothing = { total: 0, closest: [] };
+    expect(searchSales(fee, "maria", open)).toEqual(nothing);
     const card = aSale(1004, { customer: "Maria Card", method: "card" });
-    expect(searchSales(anEntry(), "card", [card])).toEqual([]);
+    expect(searchSales(anEntry(), "card", [card])).toEqual(nothing);
     const deposit = anEntry({ memo: "DEPOSITO CARTOES DUNA" });
-    expect(searchSales(deposit, "maria", open)).toEqual([]);
+    expect(searchSales(deposit, "maria", open)).toEqual(nothing);
   });
 
-  it("stops at ten", () => {
+  it("shows the ten closest, and says how many there are", () => {
     const many = Array.from({ length: 30 }, (_, index) => aSale(index + 1));
-    expect(searchSales(anEntry(), "maria", many)).toHaveLength(10);
+    const { total, closest } = searchSales(anEntry(), "maria", many);
+    expect(total).toBe(30);
+    expect(closest).toHaveLength(10);
   });
 });

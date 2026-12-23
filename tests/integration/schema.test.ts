@@ -7,7 +7,10 @@ startWithCleanDatabase();
 const HERE = 1;
 const ELSEWHERE = 2;
 
-/** One entry in each status, in two areas. Sale 13 is still open. */
+/**
+ * One entry in each status, in two areas. The ones in the queue hold a sale of
+ * the same amount, as in the middle of a decision, and sale 13 is still open.
+ */
 beforeEach(async () => {
   for (const workspace of [HERE, ELSEWHERE]) {
     await sql("insert into workspaces (slug, seed) values ($1, 7)", [
@@ -26,8 +29,11 @@ beforeEach(async () => {
     );
     await sql(
       `insert into sales (workspace_id, number, sold_on, customer_id, customer, method, cents, paid_by) values
+         ($1, 11, '2026-11-02', 1, 'Ana Lima', 'pix', 5000, 1),
          ($1, 12, '2026-11-02', 1, 'Ana Lima', 'pix', 5000, 3),
-         ($1, 13, '2026-11-02', 2, 'Bia Reis', 'pix', 5000, null)`,
+         ($1, 13, '2026-11-02', 2, 'Bia Reis', 'pix', 5000, null),
+         ($1, 14, '2026-11-02', 2, 'Bia Reis', 'pix', 100000, 4),
+         ($1, 15, '2026-11-02', 2, 'Bia Reis', 'pix', 100001, 5)`,
       [workspace],
     );
     await sql(
@@ -42,6 +48,10 @@ const as = (actor: Actor, text: string, workspaceId = HERE) =>
 
 const DENIED = { code: "42501" };
 const CHECK_VIOLATED = { code: "23514" };
+const NEEDS_APPROVAL = {
+  ...CHECK_VIOLATED,
+  constraint: "entries_need_approval",
+};
 /** Either of the two: only the order of the checks changes. */
 const REFUSED = { code: expect.stringMatching(/^(42501|23514)$/) };
 
@@ -98,7 +108,7 @@ describe("who can change what", () => {
     "import a sale": {
       by: ["system"],
       text: `insert into sales (workspace_id, number, sold_on, customer_id, customer, method, cents)
-             values (${HERE}, 14, '2026-11-02', 1, 'Ana Lima', 'pix', 5000)`,
+             values (${HERE}, 99, '2026-11-02', 1, 'Ana Lima', 'pix', 5000)`,
     },
     "store the report": {
       by: ["system"],
@@ -128,12 +138,20 @@ describe("who can change what", () => {
       by: ["analyst"],
       text: "update sales set paid_by = 1 where number = 13",
     },
+    "add a sale to what is already settled": {
+      by: [],
+      text: "update sales set paid_by = 3 where number = 13",
+    },
     "move a sale that is already paid": {
       by: [],
       text: "update sales set paid_by = 1 where number = 12",
     },
-    "release a sale": {
+    "release a sale of an entry that is back in the queue": {
       by: ["manager"],
+      text: "update sales set paid_by = null where number = 11",
+    },
+    "release a sale of what is still settled": {
+      by: [],
       text: "update sales set paid_by = null where number = 12",
     },
   };
@@ -175,9 +193,12 @@ describe("what nobody can change", () => {
     "update entries set posted_on = '2026-01-01'",
     "update entries set memo = ''",
     "update entries set fit_id = 'x'",
+    "update entries set difference_cents = 0",
     "update sales set cents = 1",
     "update sales set customer = 'x'",
     "update events set action = 'noted'",
+    `insert into events (workspace_id, actor, action, line, at)
+     values (${HERE}, current_actor(), 'noted', 1, '2026-01-01')`,
     "update workspaces set seed = 1",
     "delete from entries",
     "delete from sales",
@@ -211,16 +232,30 @@ describe("two pairs of eyes", () => {
     });
   });
 
+  it("adds up the sales itself, and asks for approval when the total differs", async () => {
+    await as("analyst", "update sales set paid_by = 1 where number = 13");
+    await expect(settle(1)).rejects.toMatchObject(NEEDS_APPROVAL);
+    await expect(wait(1)).resolves.toMatchObject({ rowCount: 1 });
+    const { rows } = await as(
+      "auditor",
+      "select difference_cents as difference from entries where line = 1",
+    );
+    expect(rows).toEqual([{ difference: -5000 }]);
+  });
+
+  it("does not let a sale hide behind what is not a sale", async () => {
+    await as("analyst", "update sales set paid_by = 7 where number = 13");
+    await expect(settle(7, ", not_sale = 'bank_fee'")).rejects.toMatchObject(
+      NEEDS_APPROVAL,
+    );
+  });
+
   it.each([
-    ["a difference", 1, ", difference_cents = -1"],
     ["more than R$ 1,000.00 coming in", 5, ""],
     ["more than R$ 1,000.00 going out", 6, ", not_sale = 'own_transfer'"],
     ["money that came in marked as not a sale", 1, ", not_sale = 'other'"],
   ])("asks for approval for %s", async (_, line, more) => {
-    await expect(settle(line, more)).rejects.toMatchObject({
-      ...CHECK_VIOLATED,
-      constraint: "entries_need_approval",
-    });
+    await expect(settle(line, more)).rejects.toMatchObject(NEEDS_APPROVAL);
     await expect(wait(line, more)).resolves.toMatchObject({ rowCount: 1 });
 
     const approved = await as(
@@ -238,13 +273,42 @@ describe("two pairs of eyes", () => {
     }
   });
 
-  it("does not let the manager decide in the place of the analyst", async () => {
+  it("does not let the analyst sign as the system, which needs no approval", async () => {
+    for (const line of [1, 5]) {
+      await expect(
+        as(
+          "analyst",
+          `update entries set status = 'settled', rule = 'payer', decided_by = 'system' where line = ${line}`,
+        ),
+      ).rejects.toMatchObject(DENIED);
+    }
+  });
+
+  const approve = (line: number, more = "") =>
+    as(
+      "manager",
+      `update entries set status = 'settled', approved_by = 'manager'${more} where line = ${line}`,
+    );
+
+  it.each([
+    "decided_by = 'manager'",
+    "decided_by = 'system', rule = 'payer'",
+    "not_sale = 'own_transfer'",
+    "is_right = true",
+    "reason = 'no_sale'",
+    "note = 'it was fine'",
+  ])("does not let the manager approve something else: %s", async (change) => {
+    await expect(approve(2, `, ${change}`)).rejects.toMatchObject(DENIED);
+  });
+
+  it("does not let the manager settle without approving", async () => {
     await expect(
-      as(
-        "manager",
-        "update entries set status = 'settled', decided_by = 'manager', approved_by = 'manager' where line = 2",
-      ),
-    ).rejects.toMatchObject(CHECK_VIOLATED);
+      as("manager", "update entries set status = 'settled' where line = 2"),
+    ).rejects.toMatchObject(DENIED);
+  });
+
+  it("does not let the manager sign what the system settled", async () => {
+    await expect(approve(3)).rejects.toMatchObject(DENIED);
   });
 });
 
@@ -254,7 +318,6 @@ describe("what makes no sense is refused", () => {
     "status = 'waiting'",
     "status = 'done', decided_by = 'analyst'",
     "decided_by = 'analyst'",
-    "difference_cents = 5",
     "not_sale = 'other'",
     "reason = null",
     "is_right = true",
@@ -276,7 +339,7 @@ describe("what makes no sense is refused", () => {
 
   it("a sale paid by an entry that does not exist", async () => {
     await expect(
-      as("analyst", "update sales set paid_by = 999 where number = 13"),
+      sql("update sales set paid_by = 999 where number = 13"),
     ).rejects.toMatchObject({ code: "23503" });
   });
 });

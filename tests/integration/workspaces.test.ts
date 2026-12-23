@@ -5,7 +5,7 @@ import {
   findWorkspace,
   MAX_OPEN,
 } from "@/lib/workspaces";
-import { sql, startWithCleanDatabase } from "./helpers";
+import { sql, startWithCleanDatabase, warmUpPool } from "./helpers";
 
 startWithCleanDatabase();
 
@@ -65,6 +65,16 @@ describe("enterWorkspace", () => {
     expect(open).not.toContain("open-90-1");
   });
 
+  it("closes one idle area for each visitor who arrives at the same time", async () => {
+    await warmUpPool();
+    await openAreas(MAX_OPEN - 5);
+    await openAreas(5, 61);
+    const areas = await Promise.all(
+      Array.from({ length: 5 }, () => enterWorkspace(undefined)),
+    );
+    expect(new Set(areas.map(({ slug }) => slug)).size).toBe(5);
+  });
+
   it("never closes an area that was used in the last hour", async () => {
     await openAreas(MAX_OPEN, 59);
     await expect(enterWorkspace(undefined)).rejects.toMatchObject({
@@ -86,7 +96,9 @@ describe("findWorkspace", () => {
     const area = await enterWorkspace(undefined);
     expect(await findWorkspace(area.slug)).toEqual(area);
     expect(await findWorkspace(area.slug.slice(1))).toBeNull();
-    expect(await findWorkspace("%")).toBeNull();
+    for (const wrong of ["%", "", "\0", "a b", "x".repeat(10_000)]) {
+      expect(await findWorkspace(wrong)).toBeNull();
+    }
     await expire(area.slug);
     expect(await findWorkspace(area.slug)).toBeNull();
   });

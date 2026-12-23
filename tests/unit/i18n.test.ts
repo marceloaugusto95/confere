@@ -50,6 +50,17 @@ describe("the texts", () => {
     expect(pt.csv.sales).toHaveLength(en.csv.sales.length);
   });
 
+  it("say how many sales a search left out", () => {
+    expect(en.review.found(0, 0, "rui")).toBe("No open sale for “rui”.");
+    expect(en.review.found(2, 2, "rui")).toBe("2 open sales for “rui”.");
+    expect(en.review.found(22, 10, "rui")).toBe(
+      "22 open sales for “rui”. These are the 10 closest.",
+    );
+    expect(pt.review.found(22, 10, "rui")).toBe(
+      "22 vendas em aberto para “rui”. Estas são as 10 mais próximas.",
+    );
+  });
+
   it("name the orders that an entry pays", () => {
     expect(en.sale.orders(["7"])).toBe("order 7");
     expect(en.sale.orders(["7", "8", "9"])).toBe("orders 7, 8, and 9");

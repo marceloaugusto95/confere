@@ -41,8 +41,12 @@ test("a decision that needs approval goes through two people", async ({
   await marta.expectNews(t.done.returned(refused));
   await expect(marta.page.getByText(t.approvals.empty)).toBeVisible();
 
-  // It is back in the queue of Ana, where it was, with what Marta wrote.
+  // What Ana did last is still what she did, although Marta has answered it since then.
+  const news = page.getByText(new RegExp(`^${t.review.entry(accepted)} `));
+  const told = await news.textContent();
   await page.reload();
+  await expect(news).toHaveText(told!);
+  // The other one is back in her queue, where it was, with what Marta wrote.
   expect(await ana.openLine()).toBe(refused);
   await expect(page.getByText(reason)).toBeVisible();
 
@@ -53,6 +57,43 @@ test("a decision that needs approval goes through two people", async ({
   await expect(events.filter({ hasText: t.history.approved })).toHaveCount(1);
   await expect(events.filter({ hasText: t.history.system })).toHaveCount(1);
   await ana.expectAccessiblePage();
+});
+
+test("a page that was left open cannot approve what it did not show", async ({
+  page,
+  context,
+}) => {
+  const ana = new Visitor(page);
+  const { t } = ana;
+  await ana.reconcile();
+  await ana.open("review");
+  await ana.openReason("different_amount");
+  const line = await ana.openLine();
+  await ana.bestSale().click();
+  await ana.expectNews(t.review.entry(line));
+
+  const marta = new Visitor(await context.newPage());
+  await marta.page.goto(page.url());
+  await marta.become("manager");
+  await marta.open("approvals");
+  const old = new Visitor(await context.newPage());
+  await old.page.goto(marta.page.url());
+
+  await marta.page.getByRole("textbox").fill("It is another order");
+  await marta.page.getByRole("button", { name: t.approvals.sendBack }).click();
+  await marta.expectNews(t.done.returned(line));
+  await page.reload();
+  expect(await ana.openLine()).toBe(line);
+  await ana.button(t.notSales.other).click();
+  await ana.expectNews(t.review.entry(line));
+
+  const approve = old.page.getByRole("button", { name: t.approvals.approve });
+  await approve.click();
+  await old.expectNews(t.problems.already_decided);
+  // Now the page has the decision that Ana made in the meantime.
+  await expect(old.page.getByRole("article")).toContainText(t.notSales.other);
+  await approve.click();
+  await old.expectNews(t.done.approved(line));
 });
 
 test("the manager reopens what the system had settled", async ({ page }) => {

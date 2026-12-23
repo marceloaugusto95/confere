@@ -7,12 +7,7 @@ import { z } from "zod";
 import type { Context } from "@/lib/db";
 import * as decisions from "@/lib/decisions";
 import { DomainError, type ErrorCode } from "@/lib/errors";
-import {
-  type Filters,
-  type Problem,
-  readFilters,
-  toQuery,
-} from "@/lib/filters";
+import { type Problem, readFilters, toQuery } from "@/lib/filters";
 import { reconcileWorkspace } from "@/lib/import";
 import {
   isLang,
@@ -21,7 +16,7 @@ import {
   LANG_COOKIE_SECONDS,
 } from "@/lib/lang";
 import { isRole, type Role } from "@/lib/permissions";
-import { addressOf, AREA_COOKIE } from "@/lib/visit";
+import { addressOf, AREA_COOKIE, OVER } from "@/lib/visit";
 import {
   cleanUp,
   enterWorkspace,
@@ -105,7 +100,7 @@ export async function approve(
   form: FormData,
 ): Promise<void> {
   await answer("approvals", slug, role, form, (context, line) =>
-    decisions.approve(context, { line }),
+    decisions.approve(context, { line, seen: seenOf(form) }),
   );
 }
 
@@ -115,7 +110,11 @@ export async function sendBack(
   form: FormData,
 ): Promise<void> {
   await answer("approvals", slug, role, form, (context, line) =>
-    decisions.sendBack(context, { line, note: noteOf(form) }),
+    decisions.sendBack(context, {
+      line,
+      seen: seenOf(form),
+      note: noteOf(form),
+    }),
   );
 }
 
@@ -125,7 +124,11 @@ export async function reopen(
   form: FormData,
 ): Promise<void> {
   await answer("entry", slug, role, form, (context, line) =>
-    decisions.reopen(context, { line, note: noteOf(form) }),
+    decisions.reopen(context, {
+      line,
+      seen: seenOf(form),
+      note: noteOf(form),
+    }),
   );
 }
 
@@ -135,30 +138,30 @@ async function answer(
   slug: string,
   role: Role,
   form: FormData,
-  work: (context: Context, line: number) => Promise<void>,
+  work: (context: Context, line: number) => Promise<number>,
 ): Promise<never> {
   const { area, base } = await readPlace(slug, role);
   const { line, reason } = readFilters(Object.fromEntries(form));
-  const problem = await problemOf(async () => {
+  const news = await newsOf(async () => {
     if (!line) throw new DomainError("invalid_request");
-    await work({ workspaceId: area.id, actor: role }, line);
+    return work({ workspaceId: area.id, actor: role }, line);
   });
-
-  const news: Partial<Filters> = problem ? { problem } : { done: line };
   if (page === "entry") redirect(`${base}/entries/${line}${toQuery(news)}`);
   if (page === "approvals") redirect(`${base}/approvals${toQuery(news)}`);
   // The same case stays open when nothing was changed.
-  const place = problem ? { reason, line } : { reason };
+  const place = "problem" in news ? { reason, line } : { reason };
   redirect(`${base}/review${toQuery({ ...place, ...news })}`);
 }
 
-async function problemOf(work: () => Promise<void>): Promise<Problem | null> {
+/** What the next page has to tell: the line of the change in the history, or why there is none. */
+async function newsOf(
+  work: () => Promise<number>,
+): Promise<{ done: number } | { problem: Problem }> {
   try {
-    await work();
-    return null;
+    return { done: await work() };
   } catch (error) {
     if (error instanceof DomainError && isProblem(error.code)) {
-      return error.code;
+      return { problem: error.code };
     }
     throw error;
   }
@@ -173,9 +176,13 @@ async function readPlace(
   role: Role,
 ): Promise<{ area: Workspace; base: string }> {
   const area = isRole(role) ? await findWorkspace(String(slug)) : null;
-  // The page of an area that is over explains it and offers another one.
-  if (!area) redirect(`/w/${encodeURIComponent(String(slug))}`);
+  if (!area) redirect(OVER);
   return { area, base: addressOf(area.slug, role) };
+}
+
+/** The last event of the entry on the page of the form. Without it, there is no match. */
+function seenOf(form: FormData): number {
+  return Number(form.get("seen") ?? NaN);
 }
 
 function noteOf(form: FormData): string {

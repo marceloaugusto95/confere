@@ -8,6 +8,12 @@ import { isRole, type Role } from "@/lib/permissions";
 import { type Client, type Counts, getCounts } from "@/lib/queries";
 import { findWorkspace, type Workspace } from "@/lib/workspaces";
 
+/**
+ * Where every address of an area leads when it is over. It is an ordinary page
+ * because the one of `notFound` comes empty and depends on JavaScript.
+ */
+export const OVER = "/over";
+
 /** Which area this browser was in last. */
 export const AREA_COOKIE = "area";
 
@@ -34,8 +40,9 @@ type Params = Promise<{ slug: string; role: string }>;
 
 export async function readVisit(params: Params): Promise<Visit> {
   const { slug, role } = await params;
-  const area = isRole(role) ? await findArea(slug) : null;
-  if (!area || !isRole(role)) notFound();
+  if (!isRole(role)) notFound();
+  const area = await findArea(slug);
+  if (!area) redirect(OVER);
   const lang = await readLang();
   return {
     area,

@@ -1,7 +1,7 @@
 # Confere: conciliação de pagamentos
 
 Data: 2026-12-23
-Estado: desenho, já com as correções de uma revisão independente que simulou as regras em 30 extratos
+Estado: desenho, já com as correções de duas revisões independentes: a do desenho, que simulou as regras em 30 extratos, e a do código
 
 ## Objetivo
 
@@ -136,7 +136,7 @@ A prova pode falhar: o lado de cima vem das vendas e das decisões, e o total é
 
 ### 3. Revisão
 
-A fila à esquerda, com filtro por motivo, e o caso aberto à direita: o lançamento, o motivo da dúvida e até 5 candidatas, calculadas na hora com as vendas ainda em aberto. Cada candidata é uma venda ou um grupo de vendas e mostra o que bate e o que não bate ("mesmo valor", "2 dias depois", "nome compatível", "faltam R$ 0,90"). Uma busca encontra qualquer outra venda em aberto por número, cliente ou valor.
+A fila à esquerda, com filtro por motivo, e o caso aberto à direita: o lançamento, o motivo da dúvida e até 5 candidatas, calculadas na hora com as vendas ainda em aberto. Cada candidata é uma venda ou um grupo de vendas e mostra o que bate e o que não bate ("mesmo valor", "2 dias depois", "nome compatível", "faltam R$ 0,90"). Uma busca encontra qualquer outra venda em aberto por número, cliente ou valor. Ela mostra as 10 mais próximas e diz quantas são ao todo.
 
 Decisões possíveis:
 
@@ -144,7 +144,7 @@ Decisões possíveis:
 - **Não é venda**, com o tipo: tarifa do banco, transferência entre contas próprias, pago duas vezes ou outro.
 - **Deixar anotado**, para quando nada na tela resolve e é preciso perguntar ao cliente. O caso vai para o fim da fila com a anotação.
 
-Depois de decidir, a tela diz se o gabarito concorda, e o próximo caso abre sozinho. Tudo funciona pelo teclado, com elementos nativos de formulário.
+Depois de decidir, a tela diz se o gabarito concorda, e o próximo caso abre sozinho. O aviso é lido do histórico, pelo número do evento no endereço, então ele diz o mesmo quando a página é recarregada. Tudo funciona pelo teclado, com elementos nativos de formulário.
 
 ### 4. Aprovação
 
@@ -191,10 +191,11 @@ As páginas são componentes de servidor que leem o banco, com filtros no endere
 - **O extrato não muda.** O papel do aplicativo só tem permissão de alterar as colunas da decisão. Data, valor e descrição de um lançamento não podem ser alterados nem apagados. Nas vendas, só a coluna "paga por" pode mudar.
 - **Isolamento.** Row-Level Security em todas as tabelas: cada transação informa a área e o papel, e só enxerga aquela área.
 - **Permissões.** As mesmas políticas dizem que papel pode mudar o quê. A tela esconde o que não pode, o serviço responde com uma mensagem clara, e o banco recusa se os dois falharem.
-- **Quatro olhos.** Uma restrição na tabela recusa uma decisão da analista que precise de aprovação e não tenha, e também quem aprova a própria decisão.
-- **Histórico só cresce.** O papel do aplicativo não tem permissão de alterar nem de apagar eventos.
+- **Quatro olhos.** O próprio banco soma a diferença entre o lançamento e as vendas presas a ele, e recusa uma decisão da analista que precise de aprovação e não tenha. Ela não pode assinar como o sistema. A gerente só aprova o que está esperando, e sem mudar mais nada.
+- **O que foi aprovado é o que fica.** Uma venda só é presa ou solta enquanto o lançamento está na fila.
+- **Histórico só cresce.** O papel do aplicativo não tem permissão de alterar nem de apagar eventos, nem de informar a data deles.
 
-Cada transação troca para o papel `confere_app` com `set_config('role', …, true)`, que vale só até o fim dela. Por isso funciona com o pool do Neon, e as políticas valem mesmo que o usuário da conexão possa ignorá-las. Só a limpeza das áreas vencidas roda como dona das tabelas. (Comprovado em 2026-12-23 no PostgreSQL 18.)
+Cada transação troca para o papel `confere_app` com `set_config('role', …, true)`, que vale só até o fim dela. Por isso funciona com o pool do Neon, e as políticas valem mesmo que o usuário da conexão possa ignorá-las. Só abrir, encontrar e apagar áreas roda como dona das tabelas. (Comprovado em 2026-12-23 no PostgreSQL 18.)
 
 ### Importação
 
@@ -206,6 +207,8 @@ Cada transação troca para o papel `confere_app` com `set_config('role', …, t
 ### Decisões ao mesmo tempo
 
 A decisão trava o lançamento e depois as vendas, em ordem de número. Se o lançamento já não está na fila, ou se uma venda acabou de ser usada, nada é gravado, e a tela explica e mostra o estado atual.
+
+A resposta da gerente leva junto o último evento que a página dela mostrou. Se o lançamento mudou desde então, nada é gravado, mesmo que ele esteja outra vez na mesma situação. Sem isso, uma aba antiga aprovaria uma decisão que ela nunca viu.
 
 ### Dinheiro
 
@@ -222,6 +225,7 @@ Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por núme
 
 - A área pertence a quem tem o endereço dela, que é sorteado e não pode ser adivinhado. Um cookie lembra o visitante da sua área.
 - A área vence em 24 horas. Uma área conciliada ocupa cerca de 2 MB, e há um limite de 60 abertas. Acima dele, a que está parada há mais tempo é apagada, desde que esteja sem uso há pelo menos 1 hora. Se não houver nenhuma assim, a tela pede para tentar mais tarde.
+- Quando uma área acaba, qualquer endereço dela leva a uma página que explica isso e oferece outra. Um endereço errado responde "Não há nada aqui", com o código 404. Só essa resposta depende de JavaScript: o Next.js a entrega vazia.
 - Não há tarefa agendada: criar uma área apaga até 3 vencidas, depois de responder ao visitante, e em seguida devolve o espaço com `vacuum`.
 
 ## Limites e proteção
@@ -237,7 +241,7 @@ Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por núme
 - **Acerto:** 30 sementes no ajuste equilibrado, com pelo menos 96% resolvidos sozinhos e no máximo 1 erro a cada 1.000. Nenhuma venda usada duas vezes, nenhum lançamento perdido e a prova sempre fechando, nos três ajustes.
 - **Leitor de OFX:** ida e volta do exemplo, variações reais do formato e arquivos quebrados.
 - **Banco:** isolamento entre áreas, tabela de permissões por papel, extrato e histórico que não podem ser alterados, aprovação que não pode ser pulada, dois cliques em conciliar, duas pessoas decidindo o mesmo caso, dois casos disputando a mesma venda e a prova depois de cada operação.
-- **Navegador:** do início ao resultado nos dois idiomas, revisão só pelo teclado, aprovação pela gerente em outra aba, auditor sem botões de mudança, CSV e nenhuma falha no axe.
+- **Navegador:** do início ao resultado nos dois idiomas, revisão só pelo teclado, revisão sem JavaScript, aprovação pela gerente em outra aba, recusa a partir de uma página desatualizada, auditor sem botões de mudança, CSV e nenhuma falha no axe.
 
 O CI roda tipos, lint, formatação, testes, build, varredura de segredos e a subida por Docker em cada pull request e em cada envio à `main`.
 

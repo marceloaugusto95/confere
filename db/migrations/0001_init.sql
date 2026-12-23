@@ -98,7 +98,8 @@ create index sales_by_payment on sales (workspace_id, paid_by);
 
 -- An area is born with thousands of rows at once. Statistics only know the older
 -- areas, so Postgres would plan the queries of a new one as if it were empty, and
--- compare every sale with every entry. Without them, it assumes an average area.
+-- compare every sale with every entry. Without them, it takes for granted that the
+-- table has 200 areas of the same size, and so it expects many rows instead of one.
 alter table entries alter column workspace_id set statistics 0;
 alter table sales alter column workspace_id set statistics 0;
 
@@ -137,13 +138,16 @@ create function current_actor() returns text
   stable language sql
   return nullif(current_setting('app.role', true), '');
 
--- Nothing can be deleted, and the statement, the sales and the history cannot be rewritten.
+-- Nothing can be deleted, and the statement, the sales and the history cannot be
+-- rewritten. The time of an event and the difference of a decision are not taken
+-- from the app: they come from the clock and from the sum below.
 grant select on workspaces, entries, sales, events to confere_app;
-grant insert on entries, sales, events to confere_app;
+grant insert on entries, sales to confere_app;
+grant insert (workspace_id, actor, action, line, details) on events to confere_app;
 grant update (report) on workspaces to confere_app;
 grant update (paid_by) on sales to confere_app;
 grant update (
-  status, reason, rule, not_sale, difference_cents,
+  status, reason, rule, not_sale,
   decided_by, approved_by, note, noted_at, is_right
 ) on entries to confere_app;
 
@@ -169,7 +173,17 @@ create policy system_imports on entries for insert
 create policy system_imports on sales for insert
   with check (workspace_id = current_workspace() and current_actor() = 'system');
 
--- The analyst works on what is in the queue, and never approves.
+-- Sales only change hands while their entry is in the queue: before the analyst
+-- decides, and after the manager puts it back.
+create function is_in_queue(entry integer) returns boolean
+  stable language sql
+  return exists (
+    select from entries
+     where workspace_id = current_workspace() and line = entry and status = 'review'
+  );
+
+-- The analyst works on what is in the queue, and never approves. What the system
+-- settles needs no approval, so nobody else can sign as the system.
 create policy analyst_decides on entries for update
   using (
     workspace_id = current_workspace() and current_actor() = 'analyst'
@@ -178,6 +192,7 @@ create policy analyst_decides on entries for update
   with check (
     workspace_id = current_workspace() and current_actor() = 'analyst'
     and approved_by is null
+    and decided_by is distinct from 'system'
   );
 create policy analyst_holds on sales for update
   using (
@@ -186,7 +201,7 @@ create policy analyst_holds on sales for update
   )
   with check (
     workspace_id = current_workspace() and current_actor() = 'analyst'
-    and paid_by is not null
+    and is_in_queue(paid_by)
   );
 
 -- The manager approves, or puts it back in the queue.
@@ -202,12 +217,37 @@ create policy manager_answers on entries for update
 create policy manager_releases on sales for update
   using (
     workspace_id = current_workspace() and current_actor() = 'manager'
-    and paid_by is not null
+    and is_in_queue(paid_by)
   )
   with check (
     workspace_id = current_workspace() and current_actor() = 'manager'
     and paid_by is null
   );
+
+-- What the policies cannot see, because it takes the sales or the row as it was.
+create function check_decision() returns trigger language plpgsql as $check$
+begin
+  if new.status = 'review' then
+    new.difference_cents := 0;
+  elsif current_actor() = 'analyst' then
+    -- A difference asks for a second person, so it is added up here and not informed.
+    new.difference_cents :=
+      case when new.not_sale is null then new.cents else 0 end - (
+        select coalesce(sum(cents - fee_cents), 0) from sales
+         where workspace_id = new.workspace_id and paid_by = new.line
+      );
+  elsif old.status <> 'waiting'
+     or to_jsonb(new) - '{status,approved_by}'::text[]
+        <> to_jsonb(old) - '{status,approved_by}'::text[] then
+    raise insufficient_privilege
+      using message = 'the manager approves what waits, exactly as it was decided';
+  end if;
+  return new;
+end
+$check$;
+create trigger check_decision before update on entries
+  for each row when (current_actor() in ('analyst', 'manager'))
+  execute function check_decision();
 
 -- Whoever acts signs with their own name. The auditor does not act.
 create policy own_name on events for insert

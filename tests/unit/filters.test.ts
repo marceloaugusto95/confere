@@ -10,7 +10,7 @@ describe("readFilters", () => {
         page: "3",
         reason: "no_sale",
         line: "42",
-        done: "41",
+        done: "1234567890",
         problem: "sale_taken",
       }),
     ).toEqual({
@@ -19,7 +19,7 @@ describe("readFilters", () => {
       page: 3,
       reason: "no_sale",
       line: 42,
-      done: 41,
+      done: 1_234_567_890,
       problem: "sale_taken",
     });
   });
@@ -41,7 +41,7 @@ describe("readFilters", () => {
     { show: "'; drop table", page: "-1", reason: "constructor", line: "1.5" },
     { show: "", page: "1e99", reason: "", line: "99999999999999999999" },
     { show: "x".repeat(5000), page: "NaN", line: "abc", done: "-1" },
-    { problem: "<script>" },
+    { problem: "<script>", done: "9".repeat(16) },
     { q: "\u0000", page: "0", line: "0" },
   ])("ignores what makes no sense: %j", (address) => {
     expect(readFilters(address)).toEqual(readFilters({}));

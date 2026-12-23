@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { approve, sendBack } from "@/app/actions";
+import { AnswerTo } from "@/components/area/answer-to";
 import { Frame, OnlyFor } from "@/components/area/frame";
 import { BELOW, EntryLine, SaleLines } from "@/components/area/lines";
 import { News } from "@/components/area/news";
@@ -10,7 +11,7 @@ import { readFilters } from "@/lib/filters";
 import { formatNumber } from "@/lib/format";
 import { formatMoney } from "@/lib/money";
 import { APPROVAL_CENTS, can } from "@/lib/permissions";
-import { type Decision, getEntry, listApprovals } from "@/lib/queries";
+import { type Decision, getChange, listApprovals } from "@/lib/queries";
 import { look, readReconciled, readVisit, type Visit } from "@/lib/visit";
 
 type Props = PageProps<"/w/[slug]/[role]/approvals">;
@@ -25,7 +26,7 @@ export default async function ApprovalsPage({ params, searchParams }: Props) {
   const filters = readFilters(await searchParams);
   const { counts, decisions, done } = await look(visit, async (client) => ({
     decisions: await listApprovals(client),
-    done: filters.done ? await getEntry(client, filters.done) : null,
+    done: await getChange(client, filters.done),
   }));
 
   const { t, role } = visit;
@@ -83,7 +84,7 @@ function Waiting({ visit, decision }: WaitingProps) {
           className={`mt-4 flex flex-wrap items-end gap-x-10 gap-y-4 ${BELOW}`}
         >
           <form action={approve.bind(null, area.slug, role)}>
-            <input type="hidden" name="line" value={line} />
+            <AnswerTo decision={decision} />
             <Submit busy={t.review.saving}>
               {t.approvals.approve}
               <span className="sr-only">: {name}</span>
@@ -93,7 +94,7 @@ function Waiting({ visit, decision }: WaitingProps) {
             action={sendBack.bind(null, area.slug, role)}
             className="flex min-w-0 grow flex-wrap items-end gap-3"
           >
-            <input type="hidden" name="line" value={line} />
+            <AnswerTo decision={decision} />
             <label className="min-w-0 grow sm:max-w-md">
               <span className="text-sm text-soft">{t.approvals.reason}</span>
               <input

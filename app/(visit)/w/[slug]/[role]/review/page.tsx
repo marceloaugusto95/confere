@@ -11,7 +11,7 @@ import {
   type Case,
   type Client,
   getCase,
-  getEntry,
+  getChange,
   getQueue,
 } from "@/lib/queries";
 import { look, readReconciled, readVisit } from "@/lib/visit";
@@ -32,7 +32,7 @@ export default async function ReviewPage({ params, searchParams }: Props) {
     return {
       queue,
       open: await openCase(client, filters, queue.cases[0]?.line),
-      done: filters.done ? await getEntry(client, filters.done) : null,
+      done: await getChange(client, filters.done),
     };
   });
 

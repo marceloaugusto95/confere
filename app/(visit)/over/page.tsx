@@ -3,7 +3,7 @@ import { Notice } from "@/components/notice";
 import { dictionaryOf } from "@/lib/i18n";
 import { readLang } from "@/lib/visit";
 
-export default async function Closed() {
+export default async function Over() {
   const lang = await readLang();
   return (
     <Notice {...dictionaryOf(lang).closed}>

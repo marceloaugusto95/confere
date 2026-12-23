@@ -21,6 +21,9 @@ export type Candidate = {
   name: NameMatch | null;
 };
 
+/** What a search finds. Only the closest sales are worth reading. */
+export type Found = { total: number; closest: Candidate[] };
+
 const MAX_CANDIDATES = 5;
 const MAX_FOUND = 10;
 /** A person can look further back than the rules do. */
@@ -104,8 +107,8 @@ export function searchSales(
   entry: Entry,
   text: string,
   open: readonly Sale[],
-): Candidate[] {
-  if (!canSearch(entry)) return [];
+): Found {
+  if (!canSearch(entry)) return { total: 0, closest: [] };
   const memo = readMemo(entry);
   const number = /^#?(\d+)$/.exec(text.trim())?.[1];
   const cents = parseCents(text);
@@ -116,11 +119,11 @@ export function searchSales(
     (words.length > 0 &&
       words.every((word) => plain(sale.customer).includes(word)));
 
-  return open
+  const found = open
     .filter((sale) => sale.method !== "card" && isWanted(sale))
     .map((sale) => weigh(entry, memo, [sale]))
-    .sort(byDistance)
-    .slice(0, MAX_FOUND);
+    .sort(byDistance);
+  return { total: found.length, closest: found.slice(0, MAX_FOUND) };
 }
 
 /** A card deposit pays all the sales of its day, and money that went out pays none. */

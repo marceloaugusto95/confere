@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { reopen } from "@/app/actions";
+import { AnswerTo } from "@/components/area/answer-to";
 import { Events } from "@/components/area/events";
 import { Frame, OnlyFor } from "@/components/area/frame";
 import { EntryLine } from "@/components/area/lines";
@@ -15,7 +16,12 @@ import { readFilters, toQuery } from "@/lib/filters";
 import { formatDay, formatNumber } from "@/lib/format";
 import { formatAmount, formatMoney } from "@/lib/money";
 import { can } from "@/lib/permissions";
-import { type EntryStory, getEntry, queueReasonOf } from "@/lib/queries";
+import {
+  type EntryStory,
+  getChange,
+  getEntry,
+  queueReasonOf,
+} from "@/lib/queries";
 import { look, readReconciled, readVisit, type Visit } from "@/lib/visit";
 
 type Props = PageProps<"/w/[slug]/[role]/entries/[line]">;
@@ -29,10 +35,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function EntryPage({ params, searchParams }: Props) {
   const visit = await readReconciled(params);
   const { line } = readFilters(await params);
-  const { done, problem } = readFilters(await searchParams);
+  const filters = readFilters(await searchParams);
   if (!line) notFound();
-  const { counts, entry } = await look(visit, async (client) => ({
+  const { counts, entry, done } = await look(visit, async (client) => ({
     entry: await getEntry(client, line),
+    done: await getChange(client, filters.done),
   }));
   if (!entry) notFound();
 
@@ -50,7 +57,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
           {t.entry.back}
         </PageLink>
       </p>
-      <News visit={visit} problem={problem} done={done ? entry : null} />
+      <News visit={visit} problem={filters.problem} done={done} />
       <Title>{t.entry.title(formatNumber(line, lang))}</Title>
       <EntryLine visit={visit} entry={entry} />
       <Part title={t.entry.result}>
@@ -75,7 +82,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
               action={reopen.bind(null, area.slug, role)}
               className="flex max-w-2xl flex-wrap items-end gap-3"
             >
-              <input type="hidden" name="line" value={line} />
+              <AnswerTo decision={entry} />
               <label className="min-w-0 grow">
                 <span className="text-sm text-soft">{t.entry.reopenHint}</span>
                 <input

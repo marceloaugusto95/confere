@@ -51,8 +51,8 @@ const Filters = z.object({
   page: positive().catch(1),
   reason: z.enum(REASONS).nullable().catch(null),
   line: positive().nullable().catch(null),
-  // What the last change did: the entry that it changed, or why it did not happen.
-  done: positive().nullable().catch(null),
+  // What the last change did: its line in the history, or why it did not happen.
+  done: positive(15).nullable().catch(null),
   problem: z.enum(PROBLEMS).nullable().catch(null),
 });
 
@@ -77,9 +77,10 @@ export function toQuery(filters: Partial<Filters>): string {
   return chosen.length > 0 ? `?${query}` : "";
 }
 
-function positive() {
+function positive(digits = 6) {
   return z
     .string()
-    .regex(/^[1-9]\d{0,5}$/)
+    .regex(/^[1-9]\d*$/)
+    .max(digits)
     .transform(Number);
 }

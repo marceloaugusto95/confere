@@ -12,8 +12,13 @@ import { DomainError } from "@/lib/errors";
 import { reconcileWorkspace } from "@/lib/import";
 import { getProof } from "@/lib/queries";
 import { buildSample } from "@/lib/sample/build";
-import { enterWorkspace } from "@/lib/workspaces";
-import { createArea, sql, startWithCleanDatabase, warmUpPool } from "./helpers";
+import {
+  createArea,
+  lastEvent,
+  sql,
+  startWithCleanDatabase,
+  warmUpPool,
+} from "./helpers";
 
 startWithCleanDatabase();
 
@@ -54,8 +59,13 @@ async function expectProofToClose(id: number) {
 
 const refusal = (code: string) => expect.objectContaining({ code });
 
+/** What the manager has in front of them, on a page that was just opened. */
+const seen = async (id: number, line = 1) => ({
+  seen: await lastEvent(id, line),
+});
+
 /** Runs everything at the same time and tells the codes of what was refused. */
-async function race(...attempts: Promise<void>[]) {
+async function race(...attempts: Promise<number>[]) {
   const results = await Promise.allSettled(attempts);
   return results
     .flatMap((result) => (result.status === "rejected" ? result.reason : []))
@@ -74,7 +84,8 @@ const IN_QUEUE = {
 describe("decide", () => {
   it("settles a case with a sale", async () => {
     const id = await createArea([{}], [{}, {}]);
-    await decide(ana(id), { line: 1, sales: [2] });
+    const event = await decide(ana(id), { line: 1, sales: [2] });
+    expect(event).toBe(await lastEvent(id));
 
     expect(await entryOf(id)).toEqual({
       ...IN_QUEUE,
@@ -89,7 +100,13 @@ describe("decide", () => {
         actor: "analyst",
         action: "decided",
         line: 1,
-        details: { sales: [2], notSale: null, differenceCents: 0 },
+        details: {
+          sales: [2],
+          notSale: null,
+          differenceCents: 0,
+          waits: false,
+          isRight: false,
+        },
       },
     ]);
     expect(await expectProofToClose(id)).toMatchObject({
@@ -168,12 +185,21 @@ describe("decide", () => {
     };
     const id = await createArea(
       [{ memo: "DEPOSITO CARTOES DUNA", cents: 9_000 }, {}],
-      [card, card, { ...card, acquirer: "SERRA" }, {}],
+      [
+        card,
+        card,
+        { ...card, acquirer: "SERRA" },
+        {},
+        { ...card, deposit_on: "2026-11-11" },
+      ],
     );
     const choices: [number, number[]][] = [
       [1, [1]],
       [1, [1, 3]],
       [1, [1, 2, 3]],
+      // Whole deposits, but of another processor or of another day.
+      [1, [3]],
+      [1, [5]],
       [1, [4]],
       [2, [1, 2]],
     ];
@@ -225,9 +251,11 @@ describe("decide", () => {
   });
 
   it("knows whether the answer key agrees", async () => {
-    const area = await enterWorkspace(undefined);
-    await reconcileWorkspace(area);
-    const { answers } = buildSample(area.seed);
+    const [area] = await sql<{ id: number; seed: number }>(
+      "insert into workspaces (slug, seed) values ('a-known-month', 7) returning id, seed",
+    );
+    await reconcileWorkspace(area!);
+    const { answers } = buildSample(area!.seed);
     const queue = await sql<{ line: number; fit_id: string }>(
       "select line, fit_id from entries where reason = 'different_amount' order by line limit 2",
     );
@@ -240,8 +268,8 @@ describe("decide", () => {
         where paid_by is null and method = 'pix' and number <> all($1) limit 1`,
       [[...right!.sales, ...wrong!.sales]],
     );
-    await decide(ana(area.id), right!);
-    await decide(ana(area.id), { line: wrong!.line, sales: [other!.number] });
+    await decide(ana(area!.id), right!);
+    await decide(ana(area!.id), { line: wrong!.line, sales: [other!.number] });
 
     const judged = await sql(
       "select line, is_right from entries where decided_by = 'analyst' order by line",
@@ -289,7 +317,8 @@ describe("the manager", () => {
 
   it("approves a decision", async () => {
     const id = await waiting();
-    await approve(marta(id), { line: 1 });
+    const event = await approve(marta(id), { line: 1, ...(await seen(id)) });
+    expect(event).toBe(await lastEvent(id));
     expect(await entryOf(id)).toMatchObject({
       status: "settled",
       decided_by: "analyst",
@@ -304,13 +333,17 @@ describe("the manager", () => {
       actor: "manager",
       action: "approved",
       line: 1,
-      details: {},
+      details: { isRight: false },
     });
   });
 
   it("sends a decision back, which frees the sale", async () => {
     const id = await waiting();
-    await sendBack(marta(id), { line: 1, note: "R$ 10 is too much." });
+    await sendBack(marta(id), {
+      line: 1,
+      note: "R$ 10 is too much.",
+      ...(await seen(id)),
+    });
     expect(await entryOf(id)).toEqual({
       ...IN_QUEUE,
       reason: "name_unsure",
@@ -339,7 +372,7 @@ describe("the manager", () => {
         is_right: true,
       },
     ]);
-    await reopen(marta(id), { line: 1, note: "Not a fee." });
+    await reopen(marta(id), { line: 1, note: "Not a fee.", seen: 0 });
     expect(await entryOf(id)).toEqual({
       ...IN_QUEUE,
       reason: null,
@@ -354,8 +387,12 @@ describe("the manager", () => {
 
   it("reopens what a person settled, even after approving it", async () => {
     const id = await waiting();
-    await approve(marta(id), { line: 1 });
-    await reopen(marta(id), { line: 1, note: "The customer complained." });
+    await approve(marta(id), { line: 1, ...(await seen(id)) });
+    await reopen(marta(id), {
+      line: 1,
+      note: "The customer complained.",
+      ...(await seen(id)),
+    });
     expect(await entryOf(id)).toMatchObject(IN_QUEUE);
     expect(await paidBy(id)).toEqual({ 1: null });
     await expectProofToClose(id);
@@ -363,48 +400,62 @@ describe("the manager", () => {
 
   it("has to say why", async () => {
     const id = await waiting();
-    await expect(sendBack(marta(id), { line: 1, note: " " })).rejects.toEqual(
-      refusal("invalid_request"),
-    );
-    await approve(marta(id), { line: 1 });
-    await expect(reopen(marta(id), { line: 1, note: "" })).rejects.toEqual(
-      refusal("invalid_request"),
-    );
+    await expect(
+      sendBack(marta(id), { line: 1, note: " ", ...(await seen(id)) }),
+    ).rejects.toEqual(refusal("invalid_request"));
+    await approve(marta(id), { line: 1, ...(await seen(id)) });
+    await expect(
+      reopen(marta(id), { line: 1, note: "", ...(await seen(id)) }),
+    ).rejects.toEqual(refusal("invalid_request"));
   });
 
   it("only answers what is in the right moment", async () => {
     const id = await createArea([{}], [{}]);
-    const note = "why";
-    for (const late of [
-      approve(marta(id), { line: 1 }),
-      sendBack(marta(id), { line: 1, note }),
-      reopen(marta(id), { line: 1, note }),
-    ]) {
-      await expect(late).rejects.toEqual(refusal("already_decided"));
-    }
+    const expectRefusal = async (answers: (typeof sendBack)[], line = 1) => {
+      const code = line === 1 ? "already_decided" : "not_found";
+      const now = { line, note: "why", ...(await seen(id, line)) };
+      for (const answer of answers) {
+        await expect(answer(marta(id), now)).rejects.toEqual(refusal(code));
+      }
+    };
+    await expectRefusal([approve, sendBack, reopen]);
     await decide(ana(id), { line: 1, sales: [1] });
-    await expect(approve(marta(id), { line: 1 })).rejects.toEqual(
+    await expectRefusal([approve, sendBack]);
+    await expectRefusal([approve, sendBack, reopen], 9);
+  });
+
+  it("does not answer for a decision that the page did not show", async () => {
+    const id = await waiting();
+    const old = { line: 1, note: "why", ...(await seen(id)) };
+    // In another tab, that decision went back and gave place to a different one.
+    await sendBack(marta(id), old);
+    await decide(ana(id), { line: 1, notSale: "other" });
+    for (const answer of [approve, sendBack]) {
+      await expect(answer(marta(id), old)).rejects.toEqual(
+        refusal("already_decided"),
+      );
+    }
+    expect(await entryOf(id)).toMatchObject({ status: "waiting" });
+
+    await approve(marta(id), { line: 1, ...(await seen(id)) });
+    await expect(reopen(marta(id), old)).rejects.toEqual(
       refusal("already_decided"),
     );
-    await expect(sendBack(marta(id), { line: 1, note })).rejects.toEqual(
-      refusal("already_decided"),
-    );
-    await expect(reopen(marta(id), { line: 9, note })).rejects.toEqual(
-      refusal("not_found"),
-    );
+    expect(await entryOf(id)).toMatchObject({ approved_by: "manager" });
   });
 });
 
 describe("who can do what", () => {
   const ACTIONS: Record<
     string,
-    (context: ReturnType<typeof as>) => Promise<void>
+    (context: ReturnType<typeof as>) => Promise<number>
   > = {
     decide: (context) => decide(context, { line: 1, sales: [1] }),
     note: (context) => leaveNote(context, { line: 1, note: "why" }),
-    approve: (context) => approve(context, { line: 2 }),
-    "send back": (context) => sendBack(context, { line: 2, note: "why" }),
-    reopen: (context) => reopen(context, { line: 3, note: "why" }),
+    approve: (context) => approve(context, { line: 2, seen: 0 }),
+    "send back": (context) =>
+      sendBack(context, { line: 2, note: "why", seen: 0 }),
+    reopen: (context) => reopen(context, { line: 3, note: "why", seen: 0 }),
   };
   const ALLOWED: Record<string, Actor> = {
     decide: "analyst",
@@ -479,10 +530,10 @@ describe("at the same time", () => {
   it("an approval and a return: only one of them happens", async () => {
     await warmUpPool();
     const id = await createArea([{ cents: 9_000 }], [{}]);
-    await decide(ana(id), { line: 1, sales: [1] });
+    const seen = await decide(ana(id), { line: 1, sales: [1] });
     const refused = await race(
-      approve(marta(id), { line: 1 }),
-      sendBack(marta(id), { line: 1, note: "no" }),
+      approve(marta(id), { line: 1, seen }),
+      sendBack(marta(id), { line: 1, note: "no", seen }),
     );
     expect(refused).toEqual(["already_decided"]);
     expect(await history(id)).toHaveLength(2);

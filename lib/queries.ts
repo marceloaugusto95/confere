@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 import {
   type Candidate,
   findCandidates,
+  type Found,
   searchSales,
 } from "@/lib/engine/candidates";
 import { readMemo } from "@/lib/engine/memo";
@@ -44,6 +45,10 @@ export type HistoryEvent = {
     sales?: number[];
     notSale?: NotSale | null;
     differenceCents?: number;
+    /** Whether the decision needs the manager. */
+    waits?: boolean;
+    /** Whether the answer key agrees with it. */
+    isRight?: boolean | null;
     settled?: number;
     doubts?: number;
   };
@@ -65,6 +70,8 @@ const STATE_COLUMNS = `${ENTRY_COLUMNS}, status, reason, rule, not_sale as "notS
   approved_by as "approvedBy", note, is_right as "isRight"`;
 export const SALE_COLUMNS = `number, sold_on as date, customer_id as "customerId", customer,
   method, cents, fee_cents as "feeCents", due_on as "dueDate", acquirer, deposit_on as "depositDate"`;
+
+const EVENT_COLUMNS = "id, at, actor, action, line, details";
 
 /**
  * The statement explained from the other side: from the sales and the decisions.
@@ -201,7 +208,7 @@ export type Case = {
   /** What could explain it, from the best evidence to the worst. */
   candidates: Candidate[];
   /** The answer to a search, or empty when nothing was searched. */
-  found: Candidate[] | null;
+  found: Found | null;
   /** The entries that may have paid the same sale before. */
   twins: EntryState[];
 };
@@ -244,12 +251,18 @@ export async function getCase(
   };
 }
 
-export type Decision = EntryState & { sales: Sale[] };
+export type Decision = EntryState & {
+  sales: Sale[];
+  /** Tells whether anything happened to the entry after it was read. 0 is nothing yet. */
+  lastEvent: number;
+};
 
 /** The decisions that wait for the manager. */
 export async function listApprovals(client: Client): Promise<Decision[]> {
-  const { rows: entries } = await client.query<EntryState>(
-    `select ${STATE_COLUMNS} from entries where status = 'waiting' order by line`,
+  const { rows: entries } = await client.query<Omit<Decision, "sales">>(
+    `select ${STATE_COLUMNS},
+            (select coalesce(max(id), 0) from events where events.line = entries.line) as "lastEvent"
+       from entries where status = 'waiting' order by line`,
   );
   const { rows: sales } = await client.query<Sale & { paidBy: number }>(
     `select ${SALE_COLUMNS}, paid_by as "paidBy" from sales
@@ -298,11 +311,25 @@ export async function getEntry(
     [line],
   );
   const { rows: events } = await client.query<HistoryEvent>(
-    `select id, at, actor, action, line, details
-       from events where line = $1 order by id desc`,
+    `select ${EVENT_COLUMNS} from events where line = $1 order by id desc`,
     [line],
   );
-  return { ...entry, sales, events };
+  return { ...entry, sales, events, lastEvent: events[0]?.id ?? 0 };
+}
+
+/** What somebody did to an entry. It stays true whatever happens to the entry later. */
+export type Change = HistoryEvent & { line: number };
+
+export async function getChange(
+  client: Client,
+  id: number | null,
+): Promise<Change | null> {
+  if (id === null) return null;
+  const { rows } = await client.query<Change>(
+    `select ${EVENT_COLUMNS} from events where id = $1 and line is not null`,
+    [id],
+  );
+  return rows[0] ?? null;
 }
 
 /** An event and the entry that it is about. */
@@ -316,7 +343,7 @@ export async function listEvents(
   page: number,
 ): Promise<Page<HistoryLine>> {
   return paginate(client, page, {
-    select: "id, at, actor, action, line, details, cents, memo",
+    select: `${EVENT_COLUMNS}, cents, memo`,
     from: "events left join entries using (workspace_id, line)",
     order: "id desc",
     values: [],

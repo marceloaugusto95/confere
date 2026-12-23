@@ -1,9 +1,9 @@
-import Form from "next/form";
 import type { ReactNode } from "react";
 import { decide, leaveNote } from "@/app/actions";
 import { OnlyFor } from "@/components/area/frame";
 import { BELOW, EntryLine, SaleLines } from "@/components/area/lines";
 import { PageLink } from "@/components/area/page-link";
+import { SearchForm } from "@/components/area/search-form";
 import { Landing } from "@/components/landing";
 import { Submit } from "@/components/submit";
 import { MAX_NOTE } from "@/lib/decisions";
@@ -24,6 +24,8 @@ export function OpenCase({ visit, open, filters }: Props) {
   const { entry, candidates, found, twins } = open;
   const reason = t.reasons[queueReasonOf(entry)];
   const isMine = can(role, "decide");
+  // The address may still have the search of a case that somebody has settled.
+  const searched = found ? filters.q : "";
   const place = { reason: filters.reason, line: entry.line };
   const options = { visit, entry, place, isMine };
   return (
@@ -86,33 +88,27 @@ export function OpenCase({ visit, open, filters }: Props) {
       )}
       {canSearch(entry) && (
         <Part title={t.review.search}>
-          <Form
-            // Another case starts with an empty search.
-            key={entry.line}
-            action={`${base}/review`}
-            prefetch={false}
-            role="search"
-            className="flex flex-wrap items-end gap-3"
-          >
+          <SearchForm action={`${base}/review`} shown={{ q: searched }}>
             <Place {...place} />
             <label className="min-w-0 grow">
               <span className="text-sm text-soft">{t.review.searchHint}</span>
               <input
                 type="search"
                 name="q"
-                defaultValue={filters.q}
+                defaultValue={searched}
                 className="block min-h-11 w-full border border-edge bg-paper px-3"
               />
             </label>
             <Submit look="quiet" busy={t.review.toSearch}>
               {t.review.toSearch}
             </Submit>
-          </Form>
+          </SearchForm>
           <p role="status" className="mt-3 text-soft">
-            {found && t.review.found(found.length, filters.q)}
+            {found &&
+              t.review.found(found.total, found.closest.length, searched)}
           </p>
-          {found && found.length > 0 && (
-            <Options {...options} candidates={found} />
+          {found && found.total > 0 && (
+            <Options {...options} candidates={found.closest} />
           )}
         </Part>
       )}

@@ -81,12 +81,36 @@ test("finds a sale that was not suggested", async ({ page }) => {
   await visitor.button(t.review.toSearch).click();
   await visitor.expectFound("“maria”");
   await visitor.expectAccessiblePage();
+  const searched = page.url();
   await visitor.bestSale().click();
   await visitor.expectNews(t.review.entry(line));
 
   // The reason that was chosen is kept for the next case.
   await expect(page).toHaveURL(/reason=no_sale/);
   await expect(page.getByRole("searchbox")).toHaveValue("");
+
+  // The address of a case that is settled opens the next one, where nothing was searched.
+  await page.goto(searched);
+  expect(await visitor.openLine()).not.toBe(line);
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+});
+
+test("another language keeps the case and the filter", async ({ page }) => {
+  const visitor = new Visitor(page);
+  await visitor.reconcile();
+  await visitor.open("review");
+  await visitor.openReason("no_sale");
+  await page.getByRole("complementary").getByRole("link").last().click();
+  await expect(page).toHaveURL(/line=/);
+  const address = page.url();
+  const line = await visitor.openLine();
+
+  await page.getByRole("link", { name: "pt", exact: true }).click();
+  const { t } = new Visitor(page, "pt");
+  await expect(page.locator("#case")).toHaveText(
+    t.review.entry(line.replace(",", ".")),
+  );
+  expect(page.url()).toBe(address);
 });
 
 test("says so when somebody else was faster", async ({ page, context }) => {

@@ -101,9 +101,14 @@ describe("the rules", () => {
 
   it("counts the days until the payment, even with a long weekend before the credit", () => {
     // Paid on Thursday the 19th. Friday was a holiday.
-    const cents = 10_000 + lateCents(10_000, 11);
-    const paid = entry("LIQUIDACAO BOLETO TITULO 1", cents, "2026-11-23");
-    expect(outcomes([paid], [boleto(1)])).toEqual([["late", [1]]]);
+    const paying = (days: number) => {
+      const cents = 10_000 + lateCents(10_000, days);
+      const memo = "LIQUIDACAO BOLETO TITULO 1";
+      return outcomes([entry(memo, cents, "2026-11-23")], [boleto(1)]);
+    };
+    expect(paying(11)).toEqual([["late", [1]]]);
+    // No long weekend is that long.
+    expect(paying(10)).toEqual(["different_amount"]);
   });
 
   it("matches a card deposit with the sales of that processor and day, minus the fees", () => {
@@ -172,6 +177,8 @@ describe("the doubts", () => {
     const entries = [
       entry(cited, 10_000),
       entry(cited, 10_000, "2026-11-12"),
+      // It cites the same sale, but it is not the same payment again.
+      entry(cited, 9_000),
       entry(named, 20_000),
       entry(named, 20_000),
       // The sale is already 5 days old, but the entry is the same.
@@ -181,6 +188,7 @@ describe("the doubts", () => {
     expect(outcomes(entries, sales)).toEqual([
       ["reference", [1]],
       "paid_twice",
+      "different_amount",
       ["payer", [2]],
       "paid_twice",
       "paid_twice",
@@ -220,6 +228,11 @@ describe("the doubts", () => {
     const paid = entry("PIX RECEBIDO MARIA SILVA", 10_000);
     const sales = [sale(1), sale(2, { customer: "Maria Silva Santos" })];
     expect(outcomes([paid], sales)).toEqual(["several_options"]);
+    // Two purchases of a third one with the same total do not end the doubt.
+    const third = [4_000, 6_000].map((cents, index) =>
+      sale(index + 3, { customerId: 9, cents }),
+    );
+    expect(outcomes([paid], [...sales, ...third])).toEqual(["several_options"]);
   });
 
   it("two payers for the same sale", () => {

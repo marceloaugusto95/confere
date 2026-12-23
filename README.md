@@ -61,6 +61,8 @@ The sample comes with an answer key that the rules never see. The site uses it t
 
 The loose one looks like the best until somebody counts the mistakes.
 
+The numbers also depend on the sample, which I made up. In it, 7% of the names are cut down to a first name and an initial, which is never enough for a match. With 30%, the system settles 91.9%, and still makes at most 1 mistake in each statement.
+
 ## What the database guarantees
 
 The screen hides what a person may not do, and the server checks it. If both fail, Postgres still refuses:
@@ -68,10 +70,10 @@ The screen hides what a person may not do, and the server checks it. If both fai
 - **One payment for each sale.** A sale keeps the entry that paid it in a single column, so it cannot have two.
 - **The statement does not change.** The application has no permission to delete an entry, or to change its date, amount or description.
 - **Nobody sees another visitor's area.** Row-Level Security is on for every table.
-- **Two people for what matters.** A constraint refuses a decision that needs approval and does not have it, and only the manager can approve.
-- **The history only grows.** The application can add events, but not change or delete them.
+- **Two people for what matters.** Postgres adds up the difference itself and refuses a decision that needs approval and does not have it. The manager can approve a decision, but not change it.
+- **The history only grows.** The application can add events, but not change, delete or backdate them.
 
-Every transaction starts by trading the owner's rights for those of a limited role, and by saying which area it is in and who is acting. That lasts until the transaction ends, so it also works behind a connection pooler.
+Every transaction that reads or changes entries, sales or history starts by trading the owner's rights for those of a limited role, and by saying which area it is in and who is acting. That lasts until the transaction ends, so it also works behind a connection pooler. Only opening, finding and deleting areas keeps the owner's rights.
 
 ## A slow page that only new visitors saw
 
@@ -79,7 +81,7 @@ In the browser tests, the result took 5 seconds to open. The same query, run by 
 
 Postgres plans a query with statistics, and those only knew the areas that already existed. For an area that was one second old it expected a single row, and so it compared each of 6,900 sales with each of 5,000 entries. By the time anybody looked, the statistics had caught up and the page was fast.
 
-Without statistics on that column, Postgres assumes an area of average size. The same page now spends 13 to 33 milliseconds in the database, and a [test](tests/integration/queries.test.ts) recreates the situation.
+Without statistics on that column, Postgres takes for granted that the table has 200 areas of the same size, and so it expects many rows instead of one. The same page now spends 13 to 33 milliseconds in the database, and a [test](tests/integration/queries.test.ts) recreates the situation.
 
 ## Decisions
 
@@ -108,7 +110,7 @@ docker compose up
 
 Then open http://localhost:3000.
 
-To work on the code, with Node 22.18 or later and pnpm:
+To work on the code, with Node 22 (22.18 or later) and pnpm:
 
 ```sh
 docker compose up --detach db
@@ -130,8 +132,8 @@ Some of what they prove:
 
 - In 30 different statements, at least 96% is settled by the system, with at most 1 mistake in 1,000. No sale is used twice, no entry is lost and the total always matches, in all three ways of working.
 - Each role tries every change straight on the database, and only the allowed ones pass.
-- Two people decide the same case, or two cases dispute the same sale: one wins, and the other is told what happened.
-- In the browser: the month in both languages and on a phone, a review with the keyboard alone, a decision that goes through two people, and everything without JavaScript, on pages where axe finds no violations.
+- Two people decide the same case, or two cases dispute the same sale: one wins, and the other is told what happened. The manager cannot approve a decision that her page did not show.
+- In the browser: the month in both languages and on a phone, a review with the keyboard alone, a decision that goes through two people, and a month reconciled and reviewed without JavaScript. Axe finds no violations.
 
 CI runs all of them on every push to `main` and on every pull request. It also reconciles a month in the Docker version and looks for secrets in the whole history.
 

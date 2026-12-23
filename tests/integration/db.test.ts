@@ -129,14 +129,17 @@ describe("inWorkspace", () => {
     expect(await alive).toEqual([{ alive: 1 }]);
   });
 
-  it("rejects when the connection drops halfway, without crashing", async () => {
+  it("does not repeat half-done work when the connection drops, and does not crash", async () => {
+    let attempts = 0;
     await expect(
-      visit((client) =>
-        client.query(
+      visit((client) => {
+        attempts += 1;
+        return client.query(
           "reset role; select pg_terminate_backend(pg_backend_pid()), pg_sleep(5)",
-        ),
-      ),
+        );
+      }),
     ).rejects.toThrow();
+    expect(attempts).toBe(1);
 
     expect(await sql("select 1 as alive")).toEqual([{ alive: 1 }]);
   });

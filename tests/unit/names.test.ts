@@ -38,7 +38,7 @@ describe("compareNames", () => {
     ],
     ["the words in another order", "MARIA SANTOS SILVA", "Maria Silva Santos"],
     ["two letters changed", "ANA CASTRO", "Ana Costa"],
-    ["a short name with one letter changed", "ANA LIM", "Ana Dia"],
+    ["a short name with one letter changed", "ANA LIZ", "Ana Luz"],
     ["an initial of something else", "MARIA X SANTOS", "Maria Silva Santos"],
     [
       "a cut word that is not the last",

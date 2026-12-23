@@ -181,12 +181,12 @@ const en = {
     search: "Search the other open sales",
     searchHint: "Customer, order or amount",
     toSearch: "Search",
-    found: (count: number, text: string) =>
-      count === 0
+    found: (total: number, shown: number, text: string) =>
+      total === 0
         ? `No open sale for “${text}”.`
-        : count === 1
+        : total === 1
           ? `1 open sale for “${text}”.`
-          : `${count} open sales for “${text}”.`,
+          : `${total} open sales for “${text}”.${total > shown ? ` These are the ${shown} closest.` : ""}`,
     choose: "This is the sale",
     chooseGroup: (count: number) => `These ${count} are the sales`,
     needsApproval: "Marta will have to approve it.",
@@ -234,7 +234,7 @@ const en = {
       `Entry ${line} was marked as “${kind}”.`,
     noted: (line: string) =>
       `The note is saved. Entry ${line} went to the end of the queue.`,
-    waits: "Now it waits for Marta.",
+    waits: "It needs Marta’s approval.",
     right: "The answer key agrees.",
     wrong: "The answer key disagrees.",
     approved: (line: string) => `Entry ${line} was approved.`,
@@ -242,7 +242,7 @@ const en = {
   },
   problems: {
     already_decided:
-      "Someone was faster: this entry is no longer in that situation, so nothing was changed.",
+      "Someone was faster: this entry is no longer as you saw it, so nothing was changed.",
     sale_taken:
       "Another entry has just used one of these sales, so nothing was changed.",
     invalid_request: "This answer is not possible, so nothing was changed.",
@@ -449,7 +449,7 @@ const en = {
   },
   failure: {
     title: "Something went wrong",
-    text: "Nothing was changed. Trying again usually solves it.",
+    text: "If you were saving something, it may have been saved. Try again to see.",
     retry: "Try again",
   },
 };
@@ -625,12 +625,12 @@ const pt: Dictionary = {
     search: "Buscar nas outras vendas em aberto",
     searchHint: "Cliente, pedido ou valor",
     toSearch: "Buscar",
-    found: (count, text) =>
-      count === 0
+    found: (total, shown, text) =>
+      total === 0
         ? `Nenhuma venda em aberto para “${text}”.`
-        : count === 1
+        : total === 1
           ? `1 venda em aberto para “${text}”.`
-          : `${count} vendas em aberto para “${text}”.`,
+          : `${total} vendas em aberto para “${text}”.${total > shown ? ` Estas são as ${shown} mais próximas.` : ""}`,
     choose: "É esta venda",
     chooseGroup: (count) => `São estas ${count} vendas`,
     needsApproval: "A Marta terá de aprovar.",
@@ -675,7 +675,7 @@ const pt: Dictionary = {
     matched: (line, orders) => `O lançamento ${line} foi casado com ${orders}.`,
     notSale: (line, kind) => `O lançamento ${line} foi marcado como “${kind}”.`,
     noted: (line) => `Anotado. O lançamento ${line} foi para o fim da fila.`,
-    waits: "Agora ele espera a Marta.",
+    waits: "Precisa da aprovação da Marta.",
     right: "O gabarito concorda.",
     wrong: "O gabarito discorda.",
     approved: (line) => `O lançamento ${line} foi aprovado.`,
@@ -683,7 +683,7 @@ const pt: Dictionary = {
   },
   problems: {
     already_decided:
-      "Alguém foi mais rápido: este lançamento já não está nessa situação, então nada foi alterado.",
+      "Alguém foi mais rápido: este lançamento já não está como você viu, então nada foi alterado.",
     sale_taken:
       "Outro lançamento acabou de usar uma destas vendas, então nada foi alterado.",
     invalid_request: "Esta resposta não é possível, então nada foi alterado.",
@@ -890,7 +890,7 @@ const pt: Dictionary = {
   },
   failure: {
     title: "Algo deu errado",
-    text: "Nada foi alterado. Tentar de novo costuma resolver.",
+    text: "Se você estava gravando algo, pode ter sido gravado. Tente de novo para ver.",
     retry: "Tentar de novo",
   },
 };

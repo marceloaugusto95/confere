@@ -23,16 +23,17 @@ const COLUMNS = `id, slug, seed, expires_at as "expiresAt", report`;
 export async function enterWorkspace(
   slug: string | undefined,
 ): Promise<Workspace> {
-  const area =
-    (slug && (await findWorkspace(slug))) ||
-    (await openWorkspace()) ||
-    ((await closeTheMostIdle()) && (await openWorkspace()));
+  let area = (slug && (await findWorkspace(slug))) || (await openWorkspace());
+  // Somebody who arrives at the same moment can take the place that was just made.
+  while (!area && (await closeTheMostIdle())) area = await openWorkspace();
   if (!area) throw new DomainError("full");
   return area;
 }
 
 /** Finding an area also counts as using it. */
 export async function findWorkspace(slug: string): Promise<Workspace | null> {
+  // An address can have anything, also what Postgres does not accept as text.
+  if (!/^[\w-]{1,64}$/.test(slug)) return null;
   const [area] = await asOwner<Workspace>(
     `with used as (
        update workspaces set last_used_at = now()
@@ -63,6 +64,7 @@ async function closeTheMostIdle(): Promise<boolean> {
          where last_used_at < now() - interval '1 hour' and expires_at > now()
          order by last_used_at
          limit 1
+         for update skip locked
       )
      returning id`,
   );

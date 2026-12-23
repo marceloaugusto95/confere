@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Form from "next/form";
 import { Frame } from "@/components/area/frame";
 import { PageLink } from "@/components/area/page-link";
 import { Pagination } from "@/components/area/pagination";
+import { SearchForm } from "@/components/area/search-form";
 import { Title } from "@/components/area/title";
 import { Submit } from "@/components/submit";
 import { readFilters, RULES, SITUATIONS, toQuery } from "@/lib/filters";
@@ -37,12 +37,7 @@ export default async function EntriesPage({ params, searchParams }: Props) {
       path={`/entries${toQuery(filters)}`}
     >
       <Title moment={list.page}>{t.entries.title}</Title>
-      <Form
-        action={`${base}/entries`}
-        prefetch={false}
-        role="search"
-        className="flex flex-wrap items-end gap-3"
-      >
+      <SearchForm action={`${base}/entries`} shown={{ q, show: show ?? "" }}>
         <label className="min-w-0 grow sm:max-w-sm">
           <span className="text-sm text-soft">{t.entries.search}</span>
           <input
@@ -79,7 +74,7 @@ export default async function EntriesPage({ params, searchParams }: Props) {
         <Submit look="quiet" busy={t.entries.apply}>
           {t.entries.apply}
         </Submit>
-      </Form>
+      </SearchForm>
       <div className="mt-4 mb-3 flex flex-wrap items-baseline gap-x-4">
         <p role="status" className="text-soft">
           {list.total === 0
@@ -87,10 +82,9 @@ export default async function EntriesPage({ params, searchParams }: Props) {
             : t.entries.count(formatNumber(list.total, lang), list.total)}
         </p>
         {isFiltered && (
-          // A full page load, so the fields of the form start again too.
-          <a href={`${base}/entries`} className="link font-semibold">
+          <PageLink href={`${base}/entries`} className="link font-semibold">
             {t.entries.clear}
-          </a>
+          </PageLink>
         )}
       </div>
       {list.total > 0 && <Table visit={visit} entries={list.items} />}
