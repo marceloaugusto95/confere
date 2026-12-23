@@ -85,7 +85,7 @@ O mesmo extrato roda com três ajustes, e uma tabela compara os resultados:
 |---|---|
 | Rígido | 1 a 4: só o que tem referência |
 | Equilibrado (o que esta demo usa) | todas |
-| Solto | todas, e o valor igual em até 7 dias basta, sem olhar o nome |
+| Solto | 1 a 4, e para o resto o valor igual em até 7 dias basta, sem olhar o nome |
 
 A tabela mostra, para cada um: resolvidos sozinhos, errados, valor em lugar errado e quantos sobram para uma pessoa. A lição é que um erro silencioso custa mais do que uma pergunta.
 
@@ -188,7 +188,7 @@ As páginas são componentes de servidor que leem o banco, com filtros no endere
 ### O banco garante
 
 - **Uma venda, um pagamento.** Cada venda guarda o único lançamento que a pagou, e cada lançamento tem uma única situação. Não há como ligar uma venda a dois pagamentos.
-- **O extrato não muda.** O papel do aplicativo pode ler e carregar lançamentos, mas não alterar nem apagar. Nas vendas, só a coluna "paga por" pode mudar.
+- **O extrato não muda.** O papel do aplicativo só tem permissão de alterar as colunas da decisão. Data, valor e descrição de um lançamento não podem ser alterados nem apagados. Nas vendas, só a coluna "paga por" pode mudar.
 - **Isolamento.** Row-Level Security em todas as tabelas: cada transação informa a área e o papel, e só enxerga aquela área.
 - **Permissões.** As mesmas políticas dizem que papel pode mudar o quê. A tela esconde o que não pode, o serviço responde com uma mensagem clara, e o banco recusa se os dois falharem.
 - **Quatro olhos.** Uma restrição na tabela recusa uma decisão da analista que precise de aprovação e não tenha, e também quem aprova a própria decisão.
@@ -216,8 +216,7 @@ Centavos inteiros em tudo. O leitor de OFX converte o texto sem passar por núme
 | Tabela | Guarda |
 |---|---|
 | `workspaces` | área, semente, último uso, vencimento, resultado e tempos da importação |
-| `entries` | lançamentos do extrato, que nunca mudam |
-| `outcomes` | a situação de cada lançamento: em dúvida, esperando aprovação ou resolvido, com regra ou motivo, diferença, quem decidiu e quem aprovou |
+| `entries` | cada lançamento do extrato e a sua situação: em dúvida, esperando aprovação ou resolvido, com regra ou motivo, diferença, quem decidiu e quem aprovou |
 | `sales` | vendas, com o lançamento que as pagou |
 | `events` | histórico |
 
