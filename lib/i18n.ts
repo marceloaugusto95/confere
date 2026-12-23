@@ -251,12 +251,12 @@ const en = {
   } satisfies Record<Problem, string>,
   approvals: {
     title: "Approvals",
-    lead: "Some decisions of Ana need a second person: when the amounts differ, when the entry is above R$ 1,000 and when money that came in is not a sale.",
+    lead: "Some decisions of Ana need a second person: when the amounts differ, when the entry is above R$1,000 and when money that came in is not a sale.",
     empty: "Nothing waits for approval.",
     decided: "Ana’s decision",
     why: {
       difference: (amount: string) => `The amounts differ by ${amount}.`,
-      large: "The entry is above R$ 1,000.",
+      large: "The entry is above R$1,000.",
       notSale: "Money came in, but it is not a sale.",
     },
     approve: "Approve",

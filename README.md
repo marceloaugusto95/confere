@@ -28,7 +28,7 @@ flowchart LR
     V[Sales] --> R
     R -->|clear| D[Settled]
     R -->|doubtful| A[Ana decides]
-    A -->|exact, up to R$ 1,000| D
+    A -->|exact, up to R$1,000| D
     A -->|anything else| M[Marta approves]
     M --> D
     M -->|sends back| A
@@ -82,6 +82,17 @@ In the browser tests, the result took 5 seconds to open. The same query, run by 
 Postgres plans a query with statistics, and those only knew the areas that already existed. For an area that was one second old it expected a single row, and so it compared each of 6,900 sales with each of 5,000 entries. By the time anybody looked, the statistics had caught up and the page was fast.
 
 Without statistics on that column, Postgres takes for granted that the table has 200 areas of the same size, and so it expects many rows instead of one. The same page now spends 13 to 33 milliseconds in the database, and a [test](tests/integration/queries.test.ts) recreates the situation.
+
+## Measured in production
+
+On December 23, 2026, on free plans, with the function and the database in São Paulo, in 20 visits of a real browser, each one with its own statement:
+
+| What                                                                      | Result                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Reading, matching and saving 5,000 entries and their sales, on the server | 313 ms at the median and 362 ms at worst                            |
+| From the click on "Reconcile" to the result on the screen                 | 0.9 s at the median and 1.4 s at worst                              |
+| From a decision to the next case                                          | 0.4 s at the median and 0.5 s at worst                              |
+| Entries settled by the system                                             | 96.3% to 97.1% in each statement, with 2 wrong matches among 96,734 |
 
 ## Decisions
 

@@ -83,6 +83,17 @@ O Postgres planeja uma consulta com estatísticas, e elas só conheciam as área
 
 Sem estatísticas nessa coluna, o Postgres supõe que a tabela tem 200 áreas do mesmo tamanho, e por isso espera muitas linhas em vez de uma. A mesma página agora gasta de 13 a 33 milissegundos no banco, e um [teste](tests/integration/queries.test.ts) recria a situação.
 
+## Medido em produção
+
+Em 23 de dezembro de 2026, nos planos gratuitos, com a função e o banco em São Paulo, em 20 visitas de um navegador de verdade, cada uma com o próprio extrato:
+
+| O quê                                                              | Resultado                                                          |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| Ler, conciliar e gravar 5.000 lançamentos e as vendas, no servidor | 313 ms na mediana e 362 ms no pior caso                            |
+| Do clique em "Conciliar" até o resultado na tela                   | 0,9 s na mediana e 1,4 s no pior caso                              |
+| De uma decisão até o próximo caso                                  | 0,4 s na mediana e 0,5 s no pior caso                              |
+| Lançamentos resolvidos pelo sistema                                | De 96,3% a 97,1% em cada extrato, com 2 ligações erradas em 96.734 |
+
 ## Decisões
 
 | Escolhido                  | Em vez de                                             | O preço                                                                            |
