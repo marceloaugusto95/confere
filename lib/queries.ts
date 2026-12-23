@@ -1,5 +1,10 @@
 import type { PoolClient } from "pg";
 
+/** These lists read a row as an `Entry` and as a `Sale`. */
+export const ENTRY_COLUMNS = `line, fit_id as "fitId", posted_on as date, cents, memo`;
+export const SALE_COLUMNS = `number, sold_on as date, customer_id as "customerId", customer,
+  method, cents, fee_cents as "feeCents", due_on as "dueDate", acquirer, deposit_on as "depositDate"`;
+
 /**
  * The statement explained from the other side: from the sales and the decisions.
  * If a cent went missing on the way, the total would not match the statement.
